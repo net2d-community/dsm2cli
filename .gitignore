@@ -20,3 +20,5 @@ env_dsm2cli/
 # Logs/data local
 *.log
 data/**/results/private/
+outputs/
+logs/
