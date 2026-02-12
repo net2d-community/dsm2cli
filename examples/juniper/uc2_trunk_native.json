@@ -1,0 +1,24 @@
+{
+  "device": {
+    "manufacturer": "Juniper",
+    "model": "EX2200-C-12P-2G",
+    "platform": "Junos 15.1R7.9",
+    "name": "sw-juniper-01"
+  },
+  "dsm": {
+    "interface": {
+      "name": "ge-0/0/1",
+      "description": "lab-ger trunk",
+      "mode": "tagged",
+      "enabled": true,
+      "tagged_vlans": [
+        { "vid": 20, "name": "experimento" },
+        { "vid": 99, "name": "laboratorio" }
+      ],
+      "untagged_vlan": {
+        "vid": 10,
+        "name": "gerencia"
+      }
+    }
+  }
+}

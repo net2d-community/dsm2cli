@@ -1,0 +1,24 @@
+{
+  "device": {
+    "manufacturer": "Cisco",
+    "model": "2960G-48TC-L",
+    "platform": "IOS 15.2(1)E2",
+    "name": "sw-cisco-01"
+  },
+  "dsm": {
+    "interface": {
+      "name": "GigabitEthernet1/0/1",
+      "description": "lab-ger trunk",
+      "mode": "tagged",
+      "enabled": true,
+      "tagged_vlans": [
+        { "vid": 20, "name": "experimento" },
+        { "vid": 99, "name": "laboratorio" }
+      ],
+      "untagged_vlan": {
+        "vid": 10,
+        "name": "gerencia"
+      }
+    }
+  }
+}

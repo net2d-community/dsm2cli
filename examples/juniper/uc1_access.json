@@ -1,0 +1,20 @@
+{
+  "device": {
+    "manufacturer": "Juniper",
+    "model": "EX2200-C-12P-2G",
+    "platform": "Junos 15.1R7.9",
+    "name": "sw-juniper-01"
+  },
+  "dsm": {
+    "interface": {
+      "name": "ge-0/0/2",
+      "description": "host-access experimento",
+      "mode": "access",
+      "enabled": true,
+      "untagged_vlan": {
+        "vid": 20,
+        "name": "experimento"
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "device": {
+    "manufacturer": "Juniper",
+    "model": "EX2200-C-12P-2G",
+    "platform": "Junos 15.1R7.9",
+    "name": "sw-juniper-01"
+  },
+  "dsm": {
+    "interface": {
+      "name": "irb.10",
+      "description": "gateway gerencia",
+      "enabled": true,
+      "ipv4": {
+        "address": "192.168.10.1",
+        "prefix_length": 24
+      }
+    }
+  }
+}
