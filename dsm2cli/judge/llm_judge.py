@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from ..llm.base import LLMRequest
+from ..llm.openai_compatible import OpenAICompatibleClient
+from ..schemas import DeviceSpec, Finding, IncorrectType, ModelSpec, Vote
+
+
+def _json_pretty(obj: Any) -> str:
+    return json.dumps(obj, indent=2, sort_keys=True, ensure_ascii=False)
+
+
+def _load_prompt_text(prompt_name: str) -> str:
+    prompts_dir = Path(__file__).resolve().parent.parent / "prompts"
+    path = prompts_dir / prompt_name
+    return path.read_text(encoding="utf-8")
+
+
+def _number_cli(cli: List[str]) -> str:
+    lines = []
+    for i, line in enumerate(cli, start=1):
+        lines.append(f"{i}: {line}")
+    return "\n".join(lines)
+
+
+def _render_template(
+    template: str,
+    *,
+    judge_role: str,
+    device_spec: DeviceSpec,
+    dsm: Dict[str, Any],
+    cli: List[str],
+) -> str:
+    rendered = template
+    rendered = rendered.replace("{{JUDGE_ROLE}}", judge_role)
+    rendered = rendered.replace("{{DEVICE_SPEC}}", _json_pretty(device_spec.model_dump()))
+    rendered = rendered.replace("{{DSM_JSON}}", _json_pretty(dsm))
+    rendered = rendered.replace("{{CLI_LINES_NUMBERED}}", _number_cli(cli))
+    return rendered
+
+
+class LLMJudge:
+    """
+    LLM-backed semantic judge (MVP).
+
+    - Uses OpenAICompatibleClient with provider/model from ModelSpec.
+    - Uses prompts/judge_v1.txt
+    - Expects strict JSON output matching Vote schema.
+    - If the judge output is invalid/non-JSON/non-conformant, returns a structural incorrect vote.
+    """
+
+    def __init__(
+        self,
+        *,
+        llm_client: Optional[OpenAICompatibleClient] = None,
+        prompt_filename: str = "judge_v1.txt",
+        system_prompt: str = "You are DSM2CLI-JUDGE.",
+        max_tokens: Optional[int] = None,
+    ) -> None:
+        self._llm = llm_client or OpenAICompatibleClient()
+        self._template = _load_prompt_text(prompt_filename)
+        self._system = system_prompt
+        self._max_tokens = max_tokens
+
+    def evaluate(
+        self,
+        judge_role: str,
+        device: DeviceSpec,
+        dsm: Dict[str, Any],
+        cli: List[str],
+        model_spec: ModelSpec,
+    ) -> Vote:
+        try:
+            user_prompt = _render_template(
+                self._template,
+                judge_role=judge_role,
+                device_spec=device,
+                dsm=dsm,
+                cli=cli,
+            )
+
+            req = LLMRequest(
+                system=self._system,
+                user=user_prompt,
+                max_tokens=self._max_tokens,
+            )
+
+            data = self._llm.generate_json(req, model_spec=model_spec)
+
+            # Ensure judge_role is set correctly (don't trust the model)
+            data["judge_role"] = judge_role
+
+            vote = Vote.model_validate(data)
+
+            # Contract guardrails (minimal):
+            if vote.verdict == "incorrect":
+                if not vote.incorrect_types:
+                    return self._structural_failure(
+                        judge_role,
+                        "Judge returned verdict=incorrect but missing incorrect_types.",
+                    )
+                # Ensure incorrect_types contains only allowed values (Pydantic should already enforce)
+                # Also allow findings/evidence_map to be optional.
+
+            return vote
+
+        except Exception as e:
+            return self._structural_failure(
+                judge_role,
+                f"Judge output invalid or evaluation failed: {type(e).__name__}: {e}",
+            )
+
+    @staticmethod
+    def _structural_failure(judge_role: str, details: str) -> Vote:
+        return Vote(
+            judge_role=judge_role,
+            verdict="incorrect",
+            incorrect_types=["structural"],
+            findings=[
+                Finding(
+                    type="structural",
+                    dsm_path="*",
+                    details=details,
+                )
+            ],
+        )
