@@ -13,6 +13,3 @@ typing-extensions>=4.9.0
 # API
 fastapi>=0.110.0
 uvicorn>=0.27.0
-
-# Dev/test dependencies (keep it small)
-pytest>=8.0.0

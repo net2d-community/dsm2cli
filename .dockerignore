@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+.env
+logs/
+.venv/
+env*/
+venv*/
+
+.pytest_cache/
+.mypy_cache/
+
+.git/
+.gitignore
+
+# se tiver artefatos grandes
+*.zip

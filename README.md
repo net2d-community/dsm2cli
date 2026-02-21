@@ -1,13 +1,12 @@
 # dsm2cli
 
-DSM → CLI translator com avaliação semântica estrita via múltiplos
-juízes LLM.
+DSM → CLI translator com avaliação semântica estrita via múltiplos juízes LLM.
 
-------------------------------------------------------------------------
+---
 
 # Instalação (dev)
 
-``` bash
+```bash
 git clone https://gitlab.com/net2d-community/dsm2cli.git
 cd dsm2cli/
 
@@ -18,43 +17,70 @@ pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-------------------------------------------------------------------------
+Opcional (para rodar testes):
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q
+```
+
+Opcional (para rodar a Web API localmente):
+
+```bash
+pip install -r requirements-api.txt
+```
+
+---
 
 # Configuração (.env)
 
-Crie um arquivo `.env` na raiz do projeto:
+Crie um arquivo `.env` na raiz do projeto.
 
-``` bash
+## Providers suportados (OpenAI / DeepSeek / Gemini / xAI)
+
+```bash
+# OpenAI
 OPENAI_API_KEY=**************
-DEEPSEEK_API_KEY=***************
-
 OPENAI_BASE_URL=https://api.openai.com/v1
+
+# DeepSeek
+DEEPSEEK_API_KEY=**************
 DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
+
+# Gemini (OpenAI-compatible)
+GEMINI_API_KEY=**************
+GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+
+# xAI / Grok (OpenAI-compatible)
+XAI_API_KEY=**************
+XAI_BASE_URL=https://api.x.ai/v1
 ```
 
 ## Timeout (opcional)
 
-``` bash
+```bash
 DSM2CLI_LLM_TIMEOUT_S=120
 ```
 
 ## Debug (opcional)
 
-``` bash
+```bash
 DSM2CLI_DEBUG=1
 ```
 
-------------------------------------------------------------------------
+---
 
 # Logs (ativados por padrão)
 
 Logs são salvos automaticamente em:
 
-    logs/
+```
+logs/
+```
 
 Configuração opcional:
 
-``` bash
+```bash
 DSM2CLI_DISABLE_LOGS=1
 DSM2CLI_LOG_DIR=logs
 ```
@@ -63,107 +89,182 @@ DSM2CLI_LOG_DIR=logs
 
 ### Execução individual
 
-    logs/
-      runs/
-        <RUN_ID>/
-          meta.json
-          request.json
-          response.json
-          summary.json
-          timing.json
+```
+logs/
+  runs/
+    <RUN_ID>/
+      meta.json
+      request.json
+      response.json
+      summary.json
+      timing.json
+```
 
 ### Execução em batch
 
-    logs/
-      batches/
-        <BATCH_ID>/
-          batch_summary.json
-          batch_summary.csv
-          manifest.json
+```
+logs/
+  batches/
+    <BATCH_ID>/
+      batch_summary.json
+      batch_summary.csv
+      manifest.json
+```
 
-------------------------------------------------------------------------
+---
 
 # Modos de Execução
 
-## 1) Stub
+## 1) Stub (offline)
 
-``` bash
+Executa um exemplo usando implementações stub (sem chamar LLMs):
+
+```bash
 python -m scripts.run_stub_example examples/dsm/cisco/uc1_access.json
 ```
 
-## 2) LLM (default: OpenAI translator + DeepSeek judge)
+## 2) LLM via script (payload completo em JSON)
 
-``` bash
-python -m scripts.run_llm_example examples/dsm/cisco/uc1_access.json
+A forma recomendada é usar arquivos em `examples/payloads/`, que já incluem:
+
+- `device`
+- `dsm`
+- `translator` (provider/model/params)
+- `judges` (lista de juízes)
+
+Exemplo (Cisco UC1: Gemini translator + DeepSeek judge):
+
+```bash
+python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json
 ```
 
-## 3) Parametrizando modelos
+Exemplo (Huawei UC2: xAI translator + 3 juízes):
 
-### DeepSeek como translator e judge
-
-``` bash
-python -m scripts.run_llm_example examples/dsm/cisco/uc1_access.json \
-  --translator-provider deepseek --translator-model deepseek-chat \
-  --judge-provider deepseek --judge-model deepseek-chat
+```bash
+python -m scripts.run_llm_example examples/payloads/huawei_uc2_trunk_translator_xai_judges_deepseek_gemini_openai.json
 ```
 
-### Escolher modelos e número de juízes
+## 3) Parametrizando via CLI (sobrescreve o payload)
 
-``` bash
-python -m scripts.run_llm_example examples/dsm/cisco/uc1_access.json \
+Você pode sobrescrever provider/model/temperaturas por flags (isso substitui o que estiver no JSON):
+
+```bash
+python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json \
   --translator-provider openai --translator-model gpt-5 \
   --judge-provider deepseek --judge-model deepseek-chat \
   --judges 3
 ```
 
-### Ajustar temperaturas
+Ajustar temperaturas:
 
-``` bash
-python -m scripts.run_llm_example examples/dsm/cisco/uc1_access.json \
-  --translator-temperature 1.0 \
+```bash
+python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json \
+  --translator-temperature 0.7 \
   --judge-temperature 0.0
 ```
 
-------------------------------------------------------------------------
+---
 
 # Batch Mode
 
-Executar todos os DSMs sob um diretório:
+Executar todos os JSONs sob um diretório (recursivo):
 
-``` bash
-python -m scripts.run_llm_example --batch-dsm-dir examples/dsm
+```bash
+python -m scripts.run_llm_example --batch-dsm-dir examples/payloads
 ```
 
-Exemplo completo:
+Exemplo completo com sobrescrita por CLI:
 
-``` bash
-python -m scripts.run_llm_example --batch-dsm-dir examples/dsm \
+```bash
+python -m scripts.run_llm_example --batch-dsm-dir examples/payloads \
   --translator-provider openai --translator-model gpt-5 \
   --judge-provider deepseek --judge-model deepseek-chat \
   --judges 3
 ```
 
-------------------------------------------------------------------------
+---
+
+# Web API (FastAPI)
+
+A API encapsula o core do `dsm2cli` e recebe um POST com o mesmo payload JSON usado em `examples/payloads/`.
+
+## Rodando localmente com uvicorn (dev)
+
+Instalar dependências da API:
+
+```bash
+pip install -r requirements-api.txt
+```
+
+Subir o servidor:
+
+```bash
+uvicorn apps.api.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Endpoints:
+
+- Healthcheck: `GET /healthz`
+- Tradução: `POST /v1/translate`
+- Swagger: `http://127.0.0.1:8000/docs`
+
+Exemplo com `curl`:
+
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
+  -H "Content-Type: application/json" \
+  --data @examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
+```
+
+Nota: o servidor precisa acessar as variáveis do `.env` para habilitar os providers (OPENAI/DEEPSEEK/GEMINI/XAI).
+
+---
+
+# Docker (build + run)
+
+Build:
+
+```bash
+docker build -t dsm2cli-api:dev .
+```
+
+Run (recomendado usar o `.env`):
+
+```bash
+docker run --rm -p 8000:8000 --env-file .env dsm2cli-api:dev
+```
+
+Testar:
+
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
+  -H "Content-Type: application/json" \
+  --data @examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
+```
+
+---
 
 # Controle de Logs via CLI
 
 Desativar logs:
 
-``` bash
-python -m scripts.run_llm_example examples/dsm/cisco/uc1_access.json --no-logs
+```bash
+python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json --no-logs
 ```
 
 Alterar diretório:
 
-``` bash
-python -m scripts.run_llm_example examples/dsm/cisco/uc1_access.json \
+```bash
+python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json \
   --log-dir my_custom_logs
 ```
 
-------------------------------------------------------------------------
+---
 
 # Observações
 
--   Julgamento semântico estrito (sem assumir estado prévio).
--   Logs determinísticos com hash SHA256 do request.
--   Batch referencia execuções individuais já salvas em `logs/runs/`.
+- Julgamento semântico estrito (sem assumir estado prévio).
+- Responses API-ready via `model_dump(mode="json")`.
+- Erros estruturados (`translation.error` e `vote.error`) e consolidados em `response.errors`.
+- Logs determinísticos com fingerprint SHA256 do request.
+- Batch referencia execuções individuais já salvas em `logs/runs/`.
