@@ -59,23 +59,6 @@ uvicorn>=0.27.0
 pytest>=8.0.0
 ```
 
-## requirements-dev.txt (testes)
-
-Crie `requirements-dev.txt` com:
-
-```txt
-pytest>=8.0.0
-```
-
-## requirements-api.txt (FastAPI)
-
-Crie `requirements-api.txt` com:
-
-```txt
-fastapi>=0.110.0
-uvicorn[standard]>=0.27.0
-```
-
 ---
 # Configuração (.env)
 
