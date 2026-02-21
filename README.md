@@ -88,13 +88,13 @@ DSM2CLI_LOG_DIR=logs
 ## 1) Stub
 
 ``` bash
-python -m scripts.run_stub_example examples/cisco/uc1_access.json
+python -m scripts.run_stub_example examples/dsm/cisco/uc1_access.json
 ```
 
 ## 2) LLM (default: OpenAI translator + DeepSeek judge)
 
 ``` bash
-python -m scripts.run_llm_example examples/cisco/uc1_access.json
+python -m scripts.run_llm_example examples/dsm/cisco/uc1_access.json
 ```
 
 ## 3) Parametrizando modelos
@@ -102,7 +102,7 @@ python -m scripts.run_llm_example examples/cisco/uc1_access.json
 ### DeepSeek como translator e judge
 
 ``` bash
-python -m scripts.run_llm_example examples/cisco/uc1_access.json \
+python -m scripts.run_llm_example examples/dsm/cisco/uc1_access.json \
   --translator-provider deepseek --translator-model deepseek-chat \
   --judge-provider deepseek --judge-model deepseek-chat
 ```
@@ -110,7 +110,7 @@ python -m scripts.run_llm_example examples/cisco/uc1_access.json \
 ### Escolher modelos e número de juízes
 
 ``` bash
-python -m scripts.run_llm_example examples/cisco/uc1_access.json \
+python -m scripts.run_llm_example examples/dsm/cisco/uc1_access.json \
   --translator-provider openai --translator-model gpt-5 \
   --judge-provider deepseek --judge-model deepseek-chat \
   --judges 3
@@ -119,7 +119,7 @@ python -m scripts.run_llm_example examples/cisco/uc1_access.json \
 ### Ajustar temperaturas
 
 ``` bash
-python -m scripts.run_llm_example examples/cisco/uc1_access.json \
+python -m scripts.run_llm_example examples/dsm/cisco/uc1_access.json \
   --translator-temperature 1.0 \
   --judge-temperature 0.0
 ```
