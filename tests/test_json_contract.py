@@ -25,13 +25,11 @@ def test_response_is_json_serializable_with_stubs() -> None:
             }
         },
         "translator": {"provider": "stub", "model": "stub", "params": {}},
-        "judges": [
-            {"role": "judge1", "provider": "stub", "model": "stub", "params": {"temperature": 0.0}}
-        ],
+        "judges": [{"role": "judge1", "provider": "stub", "model": "stub", "params": {"temperature": 0.0}}],
     }
 
     resp = engine.run(req)
     as_json = resp.model_dump(mode="json")
 
-    # The key regression check: must be JSON-serializable (datetime already converted).
+    # Must be JSON-serializable (no datetime crashes).
     json.dumps(as_json)
