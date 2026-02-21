@@ -9,6 +9,7 @@ from .aggregator import aggregate_votes
 from .schemas import (
     Dsm2CliRequest,
     Dsm2CliResponse,
+    ErrorInfo,
     JudgePolicy,
     TimingMs,
     TranslationResult,
@@ -30,6 +31,26 @@ class JudgeProtocol:
     """
     def evaluate(self, judge_role: str, device, dsm, cli, model_spec) -> Vote:  # pragma: no cover
         raise NotImplementedError
+
+
+def _collect_errors(translation: TranslationResult, votes: Optional[List[Vote]] = None) -> Optional[List[ErrorInfo]]:
+    """
+    Consolidate all structured errors into response.errors.
+    - translation.error
+    - each vote.error
+    Returns None if empty.
+    """
+    errors: List[ErrorInfo] = []
+
+    if translation and translation.error is not None:
+        errors.append(translation.error)
+
+    if votes:
+        for v in votes:
+            if v and v.error is not None:
+                errors.append(v.error)
+
+    return errors or None
 
 
 def run_dsm2cli(
@@ -72,6 +93,8 @@ def run_dsm2cli(
                 majority_threshold=(len(request.judges) // 2) + 1 if request.judges else 0,
             )
 
+        errors = _collect_errors(translation, votes=None)
+
         return Dsm2CliResponse(
             request_id=request_id,
             timestamp=timestamp,
@@ -81,6 +104,7 @@ def run_dsm2cli(
             votes=None,
             summary=None,
             timing_ms=timing,
+            errors=errors,
         )
 
     # ---- Judging ----
@@ -110,6 +134,8 @@ def run_dsm2cli(
             majority_threshold=(judge_count // 2) + 1 if judge_count else 0,
         )
 
+    errors = _collect_errors(translation, votes=votes)
+
     return Dsm2CliResponse(
         request_id=request_id,
         timestamp=timestamp,
@@ -119,4 +145,5 @@ def run_dsm2cli(
         votes=votes,
         summary=summary,
         timing_ms=timing,
+        errors=errors,
     )

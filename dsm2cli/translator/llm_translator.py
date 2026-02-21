@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import json
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, List
 
 from pydantic import ValidationError
 
@@ -28,6 +28,22 @@ def _render_template(template: str, *, device_spec: DeviceSpec, dsm: Dict[str, A
     rendered = rendered.replace("{{DEVICE_SPEC}}", _json_pretty(device_spec.model_dump()))
     rendered = rendered.replace("{{DSM_JSON}}", _json_pretty(dsm))
     return rendered
+
+
+def _normalize_cli_lines(lines: List[str]) -> List[str]:
+    """
+    Normalize CLI lines:
+    - strip leading/trailing whitespace
+    - drop empty lines
+    """
+    normalized: List[str] = []
+    for line in lines or []:
+        if line is None:
+            continue
+        s = str(line).strip()
+        if s:
+            normalized.append(s)
+    return normalized
 
 
 class LLMTranslator:
@@ -68,15 +84,18 @@ class LLMTranslator:
             # Validate and normalize according to our schema
             result = TranslationResult.model_validate(data)
 
+            # Normalize CLI formatting (strip + remove empty lines)
+            if result.status == "ok":
+                result.cli = _normalize_cli_lines(result.cli)
+
             # Enforce hard rule: if status is ok, cli must be non-empty list of strings.
-            # (Translator contract says output is only CLI lines; if empty, treat as unsupported.)
             if result.status == "ok" and not result.cli:
                 return TranslationResult(
                     status="unsupported",
                     cli=[],
                     error=ErrorInfo(
                         type="contract",
-                        message="Translator returned status=ok but an empty CLI list.",
+                        message="Translator returned status=ok but an empty/blank CLI list (after normalization).",
                         where="translator",
                         provider=model_spec.provider,
                         model=model_spec.model,
