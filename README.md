@@ -34,18 +34,30 @@ pip install -r requirements-api.txt
 
 # Dependências (requirements*)
 
-O projeto usa **3 arquivos** de dependências:
-
-- `requirements.txt`: dependências do **core** (`dsm2cli` + scripts).
-- `requirements-dev.txt`: dependências de **desenvolvimento/testes**.
-- `requirements-api.txt`: dependências da **Web API (FastAPI)**.
-
-> Observação: em branches antigas esses arquivos podem não existir. Se for o seu caso, crie-os conforme abaixo.
+O projeto usa as dependências:
 
 ## requirements.txt (core)
 
-Este arquivo já existe no repositório. Se você estiver montando uma cópia do projeto do zero, ele deve conter (no mínimo) as dependências do core (ex.: `pydantic`, `httpx`, `python-dotenv`, etc.).
-Use o `requirements.txt` do repositório como referência base.
+```txt
+# Core validation
+pydantic>=2.6.0
+
+# HTTP client (para chamadas futuras a LLM providers)
+httpx>=0.27.0
+
+# Environment variables (.env support)
+python-dotenv>=1.0.1
+
+# Optional (recommended for type hints & tooling)
+typing-extensions>=4.9.0
+
+# API
+fastapi>=0.110.0
+uvicorn>=0.27.0
+
+# Dev/test dependencies (keep it small)
+pytest>=8.0.0
+```
 
 ## requirements-dev.txt (testes)
 
