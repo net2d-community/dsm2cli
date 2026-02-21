@@ -415,7 +415,7 @@ def run_one(
     )
 
     resp_model = run_dsm2cli(req, translator=translator, judge=judge)
-    resp_dict = resp_model.model_dump()
+    resp_dict = resp_model.model_dump(mode="json")
     translation_ok = resp_model.translation.status == "ok"
 
     # ---- Logging per pipeline run (default ON) ----
