@@ -107,9 +107,11 @@ class OpenAICompatibleClient(LLMClient):
     """
     Minimal OpenAI-compatible Chat Completions client.
 
-    Works with:
-      - OpenAI (base_url=https://api.openai.com/v1)
-      - DeepSeek (base_url=https://api.deepseek.com/v1)
+    Works with (OpenAI-compatible Chat Completions):
+      - OpenAI   (default base_url=https://api.openai.com/v1)
+      - DeepSeek (default base_url=https://api.deepseek.com/v1)
+      - Gemini   (default base_url=https://generativelanguage.googleapis.com/v1beta/openai/)
+      - xAI Grok (default base_url=https://api.x.ai/v1)
 
     Uses JSON mode via response_format={"type":"json_object"} when supported.
 
@@ -150,14 +152,44 @@ class OpenAICompatibleClient(LLMClient):
         if deepseek_key:
             self._providers["deepseek"] = ProviderConfig(base_url=deepseek_base, api_key=deepseek_key)
 
+        # Gemini (OpenAI-compatible)
+        # Docs use: base_url="https://generativelanguage.googleapis.com/v1beta/openai/" with Authorization: Bearer <key>
+        gemini_base = _get_env("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+        gemini_key = _get_env("GEMINI_API_KEY")
+        if gemini_key:
+            self._providers["gemini"] = ProviderConfig(base_url=gemini_base, api_key=gemini_key)
+
+        # xAI (Grok) OpenAI-compatible
+        # Base for routes is https://api.x.ai with /v1/... endpoints; we default to https://api.x.ai/v1
+        xai_base = _get_env("XAI_BASE_URL", "https://api.x.ai/v1")
+        xai_key = _get_env("XAI_API_KEY")
+        if xai_key:
+            self._providers["xai"] = ProviderConfig(base_url=xai_base, api_key=xai_key)
+
+        # Provider aliases (for convenience)
+        if "xai" in self._providers:
+            self._providers["grok"] = self._providers["xai"]
+        if "gemini" in self._providers:
+            self._providers["google"] = self._providers["gemini"]
+
     def _provider_config(self, provider: str) -> ProviderConfig:
         key = (provider or "").strip().lower()
         if key not in self._providers:
             raise LLMError(
                 f"Provider '{provider}' not configured. "
-                f"Set env vars for it (e.g., OPENAI_API_KEY / DEEPSEEK_API_KEY)."
+                f"Set env vars for it (e.g., OPENAI_API_KEY / DEEPSEEK_API_KEY / GEMINI_API_KEY / XAI_API_KEY)."
             )
         return self._providers[key]
+
+    def _post(self, url: str, headers: Dict[str, str], payload: Dict[str, Any]) -> httpx.Response:
+        timeout = httpx.Timeout(
+            connect=10.0,
+            read=self._timeout_s,
+            write=20.0,
+            pool=10.0,
+        )
+        with httpx.Client(timeout=timeout) as client:
+            return client.post(url, headers=headers, json=payload)
 
     def generate_json(self, req: LLMRequest, model_spec: ModelSpec) -> Dict[str, Any]:
         provider = (model_spec.provider or "").strip().lower()
@@ -203,19 +235,26 @@ class OpenAICompatibleClient(LLMClient):
         }
 
         try:
-            timeout = httpx.Timeout(
-                connect=10.0,
-                read=self._timeout_s,
-                write=20.0,
-                pool=10.0,
-            )
-            with httpx.Client(timeout=timeout) as client:
-                r = client.post(url, headers=headers, json=payload)
+            r = self._post(url, headers, payload)
 
         except httpx.ReadTimeout as e:
             raise LLMTransportError(f"HTTP request read timed out: {e}") from e
         except httpx.RequestError as e:
             raise LLMTransportError(f"HTTP request failed: {e}") from e
+
+        # Some providers may not support response_format/json-mode.
+        # If we get a 4xx mentioning response_format, retry once without it.
+        if r.status_code in (400, 404, 422):
+            body = r.text.lower()
+            if "response_format" in body and "response_format" in payload:
+                payload2 = dict(payload)
+                payload2.pop("response_format", None)
+                try:
+                    r = self._post(url, headers, payload2)
+                except httpx.ReadTimeout as e:
+                    raise LLMTransportError(f"HTTP request read timed out: {e}") from e
+                except httpx.RequestError as e:
+                    raise LLMTransportError(f"HTTP request failed: {e}") from e
 
         if r.status_code < 200 or r.status_code >= 300:
             body = r.text.strip()

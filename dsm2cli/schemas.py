@@ -7,6 +7,37 @@ from pydantic import BaseModel, Field
 
 
 # =========================
+# Error model (API-ready)
+# =========================
+
+ErrorType = Literal[
+    "provider_not_configured",
+    "transport",
+    "response_error",
+    "json_parse",
+    "schema_validation",
+    "contract",
+    "unknown",
+]
+
+
+class ErrorInfo(BaseModel):
+    """A small, JSON-friendly error envelope.
+
+    This is meant to be safe to expose via an API.
+    """
+
+    type: ErrorType
+    message: str
+
+    # Helpful metadata (optional)
+    where: Optional[str] = None  # e.g., "translator" or "judge:judge1"
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    details: Optional[Dict[str, Any]] = None
+
+
+# =========================
 # Core specs
 # =========================
 
@@ -53,6 +84,7 @@ class TranslationResult(BaseModel):
     cli: List[str] = Field(default_factory=list)
     artifacts: Optional[TranslationArtifacts] = None
     timing_ms: Optional[TranslationTimingMs] = None
+    error: Optional[ErrorInfo] = None
 
 
 # =========================
@@ -81,6 +113,7 @@ class Vote(BaseModel):
     incorrect_types: Optional[List[IncorrectType]] = None
     evidence_map: Optional[List[EvidenceMapItem]] = None
     findings: Optional[List[Finding]] = None
+    error: Optional[ErrorInfo] = None
 
 
 # =========================
@@ -156,3 +189,6 @@ class Dsm2CliResponse(BaseModel):
     votes: Optional[List[Vote]] = None
     summary: Optional[Summary] = None
     timing_ms: Optional[TimingMs] = None
+
+    # Optional consolidated list of errors (useful for API consumers)
+    errors: Optional[List[ErrorInfo]] = None

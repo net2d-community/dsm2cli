@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
 import hashlib
 import json
@@ -17,6 +18,20 @@ from dsm2cli.service import run_dsm2cli
 from dsm2cli.translator.llm_translator import LLMTranslator
 from dsm2cli.judge.llm_judge import LLMJudge
 from dsm2cli.llm.openai_compatible import OpenAICompatibleClient
+
+
+# =========================
+# Defaults (used only if file doesn't include models AND no CLI flags)
+# =========================
+
+DEFAULT_TRANSLATOR_PROVIDER = "openai"
+DEFAULT_TRANSLATOR_MODEL = "gpt-5"
+DEFAULT_TRANSLATOR_TEMPERATURE = 0.2
+
+DEFAULT_JUDGE_PROVIDER = "deepseek"
+DEFAULT_JUDGE_MODEL = "deepseek-chat"
+DEFAULT_JUDGE_TEMPERATURE = 0.0
+DEFAULT_JUDGES = 1
 
 
 # =========================
@@ -88,22 +103,33 @@ def compute_run_id(request_dict: Dict[str, Any]) -> Tuple[str, str, str]:
 def compute_batch_id(
     files: List[Path],
     *,
-    translator_provider: str,
-    translator_model: str,
-    judge_provider: str,
-    judge_model: str,
-    judges: int,
+    translator_provider: Optional[str],
+    translator_model: Optional[str],
+    judge_provider: Optional[str],
+    judge_model: Optional[str],
+    judges: Optional[int],
 ) -> str:
+    """
+    Batch id is informative; in payload-driven batches it may be mixed.
+    We use placeholders when CLI flags are not provided.
+    """
     ts = utc_ts_compact()
+
+    tp = translator_provider or "payload"
+    tm = translator_model or "payload"
+    jp = judge_provider or "payload"
+    jm = judge_model or "payload"
+    jn = judges if judges is not None else -1
+
     file_list = "\n".join(ensure_relative_display(p) for p in files)
     blob = (
-        f"{translator_provider}:{translator_model}\n"
-        f"{judge_provider}:{judge_model}\n"
-        f"judges={judges}\n"
+        f"{tp}:{tm}\n"
+        f"{jp}:{jm}\n"
+        f"judges={jn}\n"
         f"{file_list}"
     ).encode("utf-8")
     fp = sha256_hex(blob)[:8]
-    return f"{ts}_{translator_provider}-{translator_model}__{judge_provider}-{judge_model}_j{judges}_{fp}"
+    return f"{ts}_{tp}-{tm}__{jp}-{jm}_j{jn}_{fp}"
 
 
 def truthy_env(name: str, default: str = "0") -> bool:
@@ -166,6 +192,82 @@ def make_request(
             for i in range(1, judges + 1)
         ],
     )
+
+
+def _has_payload_models(data: dict) -> bool:
+    # If the file includes model specs, treat it as a full payload.
+    return isinstance(data.get("translator"), dict) or isinstance(data.get("judges"), list)
+
+
+def make_request_from_example_and_args(data: dict, args: argparse.Namespace) -> Dsm2CliRequest:
+    """
+    Build request honoring the JSON file payload if present.
+
+    Precedence rules:
+    - If CLI flag is provided -> override the payload.
+    - Else, if payload has value -> use payload.
+    - Else -> use defaults.
+    """
+    payload = copy.deepcopy(data)
+
+    # ---- translator ----
+    tr = payload.get("translator")
+    if not isinstance(tr, dict):
+        tr = {}
+
+    tr.setdefault("role", "translator")
+    tr.setdefault("params", {})
+
+    tr_provider = args.translator_provider or tr.get("provider") or DEFAULT_TRANSLATOR_PROVIDER
+    tr_model = args.translator_model or tr.get("model") or DEFAULT_TRANSLATOR_MODEL
+    tr["provider"] = tr_provider
+    tr["model"] = tr_model
+
+    if args.translator_temperature is not None:
+        tr["params"]["temperature"] = args.translator_temperature
+    else:
+        tr["params"].setdefault("temperature", DEFAULT_TRANSLATOR_TEMPERATURE)
+
+    payload["translator"] = tr
+
+    # ---- judges ----
+    file_judges = payload.get("judges")
+    if not isinstance(file_judges, list):
+        file_judges = []
+
+    judge_override = any(
+        x is not None
+        for x in [args.judges, args.judge_provider, args.judge_model, args.judge_temperature]
+    )
+
+    if judge_override or not file_judges:
+        n = args.judges if args.judges is not None else (len(file_judges) if file_judges else DEFAULT_JUDGES)
+        jp = args.judge_provider or DEFAULT_JUDGE_PROVIDER
+        jm = args.judge_model or DEFAULT_JUDGE_MODEL
+        jt = args.judge_temperature if args.judge_temperature is not None else DEFAULT_JUDGE_TEMPERATURE
+
+        payload["judges"] = [
+            {
+                "role": f"judge{i}",
+                "provider": jp,
+                "model": jm,
+                "params": {"temperature": jt},
+            }
+            for i in range(1, n + 1)
+        ]
+    else:
+        normalized = []
+        for i, j in enumerate(file_judges, start=1):
+            if not isinstance(j, dict):
+                continue
+            jj = dict(j)
+            jj.setdefault("role", f"judge{i}")
+            jj.setdefault("params", {})
+            jj["params"].setdefault("temperature", DEFAULT_JUDGE_TEMPERATURE)
+            normalized.append(jj)
+        payload["judges"] = normalized
+
+    return Dsm2CliRequest.model_validate(payload)
 
 
 def extract_verdict_from_response(resp: Dict[str, Any]) -> Optional[str]:
@@ -271,18 +373,19 @@ def record_from_response(
     request: Dsm2CliRequest,
     response: Dict[str, Any],
 ) -> RunRecord:
-    req = request.model_dump()
-    tr = req.get("translator", {}) or {}
-    j0 = (req.get("judges", []) or [{}])[0] or {}
-
-    translation_status = response.get("translation", {}).get("status", "unknown")
     verdict = extract_verdict_from_response(response)
+    translation_status = response.get("translation", {}).get("status", "unknown")
 
     timing = response.get("timing_ms") or {}
     translator_ms = timing.get("translator")
     total_judging_ms = timing.get("total_judging")
 
+    req = request.model_dump()
+    tr = req.get("translator", {}) or {}
+    j0 = (req.get("judges", []) or [{}])[0] or {}
+
     incorrect_types = (response.get("summary") or {}).get("incorrect_types") or {}
+
     omission = int((incorrect_types.get("omission") or {}).get("count", 0))
     divergence = int((incorrect_types.get("divergence") or {}).get("count", 0))
     structural = int((incorrect_types.get("structural") or {}).get("count", 0))
@@ -290,11 +393,11 @@ def record_from_response(
     return RunRecord(
         run_id=run_id,
         source_path=ensure_relative_display(source_path),
-        run_dir=str(run_dir),
+        run_dir=ensure_relative_display(run_dir),
         translation_status=str(translation_status),
         verdict=verdict,
-        translator_ms=translator_ms if isinstance(translator_ms, int) else None,
-        total_judging_ms=total_judging_ms if isinstance(total_judging_ms, int) else None,
+        translator_ms=translator_ms,
+        total_judging_ms=total_judging_ms,
         translator_provider=str(tr.get("provider") or ""),
         translator_model=str(tr.get("model") or ""),
         judge_provider=str(j0.get("provider") or ""),
@@ -402,17 +505,8 @@ def run_one(
     """
     data = load_example(example_path)
 
-    req = make_request(
-        device=data["device"],
-        dsm=data["dsm"],
-        translator_provider=args.translator_provider,
-        translator_model=args.translator_model,
-        translator_temperature=args.translator_temperature,
-        judge_provider=args.judge_provider,
-        judge_model=args.judge_model,
-        judge_temperature=args.judge_temperature,
-        judges=args.judges,
-    )
+    # Honor payload models if present; otherwise treat as DSM-only.
+    req = make_request_from_example_and_args(data, args)
 
     resp_model = run_dsm2cli(req, translator=translator, judge=judge)
     resp_dict = resp_model.model_dump(mode="json")
@@ -452,26 +546,26 @@ def main() -> int:
     load_dotenv()
 
     parser = argparse.ArgumentParser(description="Run dsm2cli flow using real LLM providers.")
-    parser.add_argument("example_path", nargs="?", help="Path to one example JSON (e.g., examples/dsm/cisco/uc1_access.json)")
+    parser.add_argument("example_path", nargs="?", help="Path to one JSON example/payload file")
 
     # Batch mode
-    parser.add_argument("--batch-dsm-dir", default=None, help="Run all *.json under this directory (recursive), e.g., examples/dsm")
+    parser.add_argument("--batch-dsm-dir", default=None, help="Run all *.json under this directory (recursive)")
     parser.add_argument("--print-each", action="store_true", help="Print each full response JSON to stdout (batch mode can be verbose)")
 
     # Optional logging overrides (default comes from .env / logs/)
     parser.add_argument("--no-logs", action="store_true", help="Disable logs even if enabled by .env")
     parser.add_argument("--log-dir", default=None, help="Override log dir (default from DSM2CLI_LOG_DIR, usually 'logs')")
 
-    # LLM configs
-    parser.add_argument("--translator-provider", default="openai", help="Translator provider (default: openai)")
-    parser.add_argument("--translator-model", default="gpt-5", help="Translator model (default: gpt-5)")
-    parser.add_argument("--judge-provider", default="deepseek", help="Judge provider (default: deepseek)")
-    parser.add_argument("--judge-model", default="deepseek-chat", help="Judge model (default: deepseek-chat)")
-    parser.add_argument("--judges", type=int, default=1, help="Number of judges (default: 1)")
+    # LLM configs (defaults None => only override payload if flag is explicitly passed)
+    parser.add_argument("--translator-provider", default=None, help="Translator provider (overrides payload)")
+    parser.add_argument("--translator-model", default=None, help="Translator model (overrides payload)")
+    parser.add_argument("--judge-provider", default=None, help="Judge provider (overrides payload)")
+    parser.add_argument("--judge-model", default=None, help="Judge model (overrides payload)")
+    parser.add_argument("--judges", type=int, default=None, help="Number of judges (overrides payload)")
 
     # Params
-    parser.add_argument("--translator-temperature", type=float, default=0.2, help="Translator temperature (default: 0.2)")
-    parser.add_argument("--judge-temperature", type=float, default=0.0, help="Judge temperature (default: 0.0)")
+    parser.add_argument("--translator-temperature", type=float, default=None, help="Translator temperature (overrides payload)")
+    parser.add_argument("--judge-temperature", type=float, default=None, help="Judge temperature (overrides payload)")
     parser.add_argument("--max-tokens", type=int, default=None, help="Optional max_tokens for both roles")
 
     args = parser.parse_args()

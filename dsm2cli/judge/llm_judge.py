@@ -4,9 +4,12 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from pydantic import ValidationError
+
 from ..llm.base import LLMRequest
+from ..llm.base import LLMError, LLMJsonParseError, LLMResponseError, LLMTransportError
 from ..llm.openai_compatible import OpenAICompatibleClient
-from ..schemas import DeviceSpec, Finding, IncorrectType, ModelSpec, Vote
+from ..schemas import DeviceSpec, ErrorInfo, Finding, IncorrectType, ModelSpec, Vote
 
 
 def _json_pretty(obj: Any) -> str:
@@ -101,20 +104,41 @@ class LLMJudge:
                     return self._structural_failure(
                         judge_role,
                         "Judge returned verdict=incorrect but missing incorrect_types.",
+                        error=ErrorInfo(
+                            type="contract",
+                            message="Judge returned verdict=incorrect but missing incorrect_types.",
+                            where=f"judge:{judge_role}",
+                            provider=model_spec.provider,
+                            model=model_spec.model,
+                        ),
                     )
                 # Ensure incorrect_types contains only allowed values (Pydantic should already enforce)
                 # Also allow findings/evidence_map to be optional.
 
             return vote
 
+        except (LLMTransportError, LLMResponseError, LLMJsonParseError, LLMError, ValidationError) as e:
+            return self._structural_failure(
+                judge_role,
+                f"Judge output invalid or evaluation failed: {type(e).__name__}: {e}",
+                error=_to_error_info(e, where=f"judge:{judge_role}", model_spec=model_spec),
+            )
+
         except Exception as e:
             return self._structural_failure(
                 judge_role,
                 f"Judge output invalid or evaluation failed: {type(e).__name__}: {e}",
+                error=ErrorInfo(
+                    type="unknown",
+                    message=f"Unexpected judge failure: {type(e).__name__}: {e}",
+                    where=f"judge:{judge_role}",
+                    provider=model_spec.provider,
+                    model=model_spec.model,
+                ),
             )
 
     @staticmethod
-    def _structural_failure(judge_role: str, details: str) -> Vote:
+    def _structural_failure(judge_role: str, details: str, *, error: Optional[ErrorInfo] = None) -> Vote:
         return Vote(
             judge_role=judge_role,
             verdict="incorrect",
@@ -126,4 +150,29 @@ class LLMJudge:
                     details=details,
                 )
             ],
+            error=error,
         )
+
+
+def _to_error_info(e: Exception, *, where: str, model_spec: ModelSpec) -> ErrorInfo:
+    if isinstance(e, LLMTransportError):
+        t = "transport"
+    elif isinstance(e, LLMResponseError):
+        t = "response_error"
+    elif isinstance(e, LLMJsonParseError):
+        t = "json_parse"
+    elif isinstance(e, ValidationError):
+        t = "schema_validation"
+    elif isinstance(e, LLMError):
+        t = "provider_not_configured"
+    else:
+        t = "unknown"
+
+    return ErrorInfo(
+        type=t,  # type: ignore[arg-type]
+        message=str(e),
+        where=where,
+        provider=model_spec.provider,
+        model=model_spec.model,
+        details={"exception": type(e).__name__},
+    )
