@@ -20,23 +20,16 @@ pip install -r requirements.txt
 Opcional (para rodar testes):
 
 ```bash
-pip install -r requirements-dev.txt
 pytest -q
-```
-
-Opcional (para rodar a Web API localmente):
-
-```bash
-pip install -r requirements-api.txt
 ```
 
 ---
 
 # Dependências (requirements*)
 
-O projeto usa as dependências:
+Neste repositório, as dependências de **core + API + testes** foram consolidadas em um único `requirements.txt` para simplificar.
 
-## requirements.txt (core)
+## requirements.txt (core + api + dev)
 
 ```txt
 # Core validation
@@ -60,6 +53,7 @@ pytest>=8.0.0
 ```
 
 ---
+
 # Configuração (.env)
 
 Crie um arquivo `.env` na raiz do projeto.
@@ -94,6 +88,15 @@ DSM2CLI_LLM_TIMEOUT_S=120
 
 ```bash
 DSM2CLI_DEBUG=1
+```
+
+## CORS (opcional)
+
+Por padrão, a API permite CORS para qualquer origem (`*`) (MVP demo).
+Para restringir, defina origens permitidas (separadas por vírgula):
+
+```bash
+DSM2CLI_CORS_ORIGINS=http://127.0.0.1:8080,http://localhost:8080
 ```
 
 ---
@@ -218,12 +221,6 @@ A API encapsula o core do `dsm2cli` e recebe um POST com o mesmo payload JSON us
 
 ## Rodando localmente com uvicorn (dev)
 
-Instalar dependências da API:
-
-```bash
-pip install -r requirements-api.txt
-```
-
 Subir o servidor:
 
 ```bash
@@ -269,3 +266,66 @@ curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
   -H "Content-Type: application/json" \
   --data @examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
 ```
+
+---
+
+# Docker Compose (API + UI)
+
+Para subir **API + UI** juntos (2 serviços), use o `docker-compose.yml` na raiz do repositório.
+
+## Subir os serviços
+
+```bash
+docker compose up --build
+```
+
+Serviços e portas:
+
+- UI: `http://127.0.0.1:8080`
+- API: `http://127.0.0.1:8000`
+- Swagger da API: `http://127.0.0.1:8000/docs`
+- Healthcheck: `http://127.0.0.1:8000/healthz`
+
+> A UI (porta 8080) chama a API (porta 8000).  
+> Certifique-se de que o arquivo `.env` está presente na raiz do projeto, pois o serviço da API lê as chaves dos providers por ele.
+
+## Testar via curl (API)
+
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
+  -H "Content-Type: application/json" \
+  --data @examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
+```
+
+## Parar os serviços
+
+```bash
+docker compose down
+```
+
+---
+
+# Controle de Logs via CLI
+
+Desativar logs:
+
+```bash
+python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json --no-logs
+```
+
+Alterar diretório:
+
+```bash
+python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json \
+  --log-dir my_custom_logs
+```
+
+---
+
+# Observações
+
+- Julgamento semântico estrito (sem assumir estado prévio).
+- Responses API-ready via `model_dump(mode="json")`.
+- Erros estruturados (`translation.error` e `vote.error`) e consolidados em `response.errors`.
+- Logs determinísticos com fingerprint SHA256 do request.
+- Batch referencia execuções individuais já salvas em `logs/runs/`.

@@ -1,0 +1,12 @@
+{
+  "interface": {
+    "name": "ge-0/0/2",
+    "description": "host-access experimento",
+    "mode": "access",
+    "enabled": true,
+    "untagged_vlan": {
+      "vid": 20,
+      "name": "experimento"
+    }
+  }
+}

@@ -9,9 +9,9 @@ ENV PYTHONUNBUFFERED=1
 WORKDIR /app
 
 # Dependências (se você tiver requirements.txt e requirements-api.txt na raiz)
-COPY requirements.txt requirements-api.txt /app/
+COPY requirements.txt /app/
 
-RUN pip install --no-cache-dir -r requirements.txt -r requirements-api.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
 # Copia o código
 COPY . /app

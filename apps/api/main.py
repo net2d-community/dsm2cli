@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from dsm2cli.engine import Dsm2CliEngine
@@ -13,10 +15,31 @@ from dsm2cli.engine import Dsm2CliEngine
 ROOT = Path(__file__).resolve().parents[2]  # apps/api/main.py -> repo root
 load_dotenv(dotenv_path=ROOT / ".env", override=False)
 
+
+def _cors_origins() -> List[str]:
+    """
+    Read allowed origins from DSM2CLI_CORS_ORIGINS (comma-separated).
+    If unset or '*', allow all origins (MVP demo).
+    """
+    raw = os.getenv("DSM2CLI_CORS_ORIGINS", "*").strip()
+    if raw == "" or raw == "*":
+        return ["*"]
+    return [o.strip() for o in raw.split(",") if o.strip()]
+
+
 app = FastAPI(
     title="dsm2cli API",
     version="0.1.0",
     description="Web API wrapper for the dsm2cli core library (DSM -> CLI + multi-judge voting).",
+)
+
+# CORS (needed for browser UI)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins(),
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 _engine: Optional[Dsm2CliEngine] = None
