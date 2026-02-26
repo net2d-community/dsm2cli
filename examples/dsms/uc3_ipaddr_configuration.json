@@ -1,0 +1,11 @@
+{
+  "interface": {
+    "name": "irb.10",
+    "description": "gateway gerencia",
+    "enabled": true,
+    "ipv4": {
+      "address": "192.168.10.1",
+      "prefix_length": 24
+    }
+  }
+}

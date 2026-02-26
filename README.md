@@ -146,33 +146,39 @@ logs/
 
 # Modos de Execução
 
+## Estrutura de exemplos
+
+O diretório `examples/` é organizado para evidenciar a “plugabilidade” do dsm2cli:
+
+- `examples/vendors/`: descrições de dispositivos (bloco `device`)
+- `examples/dsms/`: intenções em DSM (bloco `dsm`)
+- `examples/requests/`: **Execution Requests** completos (`device + dsm + translator + judges`)
+
+> Observação: o core do dsm2cli trata `interface.name` (e demais identificadores) como **string opaca**.
+> Em uso real, a integridade desses valores é responsabilidade da Fonte de Verdade (NSoT) e do inventário.
+
 ## 1) Stub (offline)
 
-Executa um exemplo usando implementações stub (sem chamar LLMs):
+Executa um DSM usando implementações stub (sem chamar LLMs):
 
 ```bash
-python -m scripts.run_stub_example examples/dsm/cisco/uc1_access.json
+python -m scripts.run_stub_example examples/dsms/uc1_access.json
 ```
 
-## 2) LLM via script (execution request completo em JSON)
+## 2) LLM via script (Execution Request completo)
 
-A forma recomendada é usar arquivos em `examples/requests/`, que já incluem:
+Recomendado: use arquivos em `examples/requests/`.
 
-- `device`
-- `dsm`
-- `translator` (provider/model/params)
-- `judges` (lista de juízes)
-
-Exemplo (Cisco UC1: Gemini translator + DeepSeek judge):
+Exemplo (Cisco UC1, baseline):
 
 ```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json
 ```
 
-Exemplo (Huawei UC2: xAI translator + 3 juízes):
+Exemplo (Juniper UC3, baseline):
 
 ```bash
-python -m scripts.run_llm_example examples/requests/huawei_uc2_trunk_translator_xai_judges_deepseek_gemini_openai.json
+python -m scripts.run_llm_example examples/requests/juniper_uc3_baseline.json
 ```
 
 ## 3) Parametrizando via CLI (sobrescreve o request)
@@ -180,7 +186,7 @@ python -m scripts.run_llm_example examples/requests/huawei_uc2_trunk_translator_
 Você pode sobrescrever provider/model/temperaturas por flags (isso substitui o que estiver no JSON):
 
 ```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json \
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json \
   --translator-provider openai --translator-model gpt-5 \
   --judge-provider deepseek --judge-model deepseek-chat \
   --judges 3
@@ -189,14 +195,48 @@ python -m scripts.run_llm_example examples/requests/cisco_uc1_access_translator_
 Ajustar temperaturas:
 
 ```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json \
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json \
   --translator-temperature 0.7 \
   --judge-temperature 0.0
 ```
 
----
+## Montando uma Execution Request a partir de vendor + dsm
 
-# Batch Mode
+Você pode montar um JSON final e rodar o script:
+
+```bash
+python - <<'PY' > /tmp/dsm2cli_request.json
+import json
+
+device = json.load(open("examples/vendors/cisco.json"))
+dsm = json.load(open("examples/dsms/uc1_access.json"))
+
+req = {
+  "device": device,
+  "dsm": dsm,
+  "translator": {
+    "role": "translator",
+    "provider": "gemini",
+    "model": "gemini-2.5-flash",
+    "params": {"temperature": 0.2},
+  },
+  "judges": [
+    {
+      "role": "judge1",
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "params": {"temperature": 0.0},
+    }
+  ]
+}
+
+print(json.dumps(req, indent=2, ensure_ascii=False))
+PY
+
+python -m scripts.run_llm_example /tmp/dsm2cli_request.json
+```
+
+## Batch Mode
 
 Executar todos os JSONs sob um diretório (recursivo):
 
@@ -204,24 +244,11 @@ Executar todos os JSONs sob um diretório (recursivo):
 python -m scripts.run_llm_example --batch-dsm-dir examples/requests
 ```
 
-Exemplo completo com sobrescrita por CLI:
+## Web API (FastAPI)
 
-```bash
-python -m scripts.run_llm_example --batch-dsm-dir examples/requests \
-  --translator-provider openai --translator-model gpt-5 \
-  --judge-provider deepseek --judge-model deepseek-chat \
-  --judges 3
-```
+A API recebe um POST com o mesmo JSON de Execution Request usado em `examples/requests/`.
 
----
-
-# Web API (FastAPI)
-
-A API encapsula o core do `dsm2cli` e recebe um POST com o mesmo JSON de execution request usado em `examples/requests/`.
-
-## Rodando localmente com uvicorn (dev)
-
-Subir o servidor:
+Rodando localmente:
 
 ```bash
 uvicorn apps.api.main:app --reload --host 0.0.0.0 --port 8000
@@ -229,20 +256,17 @@ uvicorn apps.api.main:app --reload --host 0.0.0.0 --port 8000
 
 Endpoints:
 
-- Healthcheck: `GET /healthz`
-- Tradução: `POST /v1/translate`
-- Swagger: `http://127.0.0.1:8000/docs`
+- `GET /healthz`
+- `POST /v1/translate`
+- `http://127.0.0.1:8000/docs`
 
 Exemplo com `curl`:
 
 ```bash
 curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
   -H "Content-Type: application/json" \
-  --data @examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
+  --data @examples/requests/cisco_uc1_baseline.json | jq
 ```
-
-Nota: o servidor precisa acessar as variáveis do `.env` para habilitar os providers (OPENAI/DEEPSEEK/GEMINI/XAI).
-
 ---
 
 # Docker (build + run)
