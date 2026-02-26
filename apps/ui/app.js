@@ -95,7 +95,7 @@ function getApiBase() {
   return v !== "" ? v : "http://127.0.0.1:8000";
 }
 
-function buildPayload() {
+function buildExecutionRequest() {
   const ucKey = $("ucSelect").value;
   const vendorKey = $("vendorSelect").value;
   const translatorProvider = $("translatorSelect").value;
@@ -129,11 +129,11 @@ function buildPayload() {
   return { device, dsm, translator, judges };
 }
 
-function renderPayload() {
-  const payload = buildPayload();
-  $("payloadPre").textContent = pretty(payload);
+function renderExecutionRequest() {
+  const req = buildExecutionRequest();
+  $("requestPre").textContent = pretty(req);
 
-  const judgeCount = payload.judges.length;
+  const judgeCount = req.judges.length;
   $("runBtn").disabled = judgeCount < 1;
 
   if (judgeCount < 1) {
@@ -209,7 +209,7 @@ function numberCli(cliLines) {
 
 async function runOnce() {
   const apiBase = getApiBase();
-  const payload = buildPayload();
+  const req = buildExecutionRequest();
 
   setBadge($("respStatus"), "executando…", "warn");
   renderErrors([]);
@@ -222,7 +222,7 @@ async function runOnce() {
     const r = await fetch(`${apiBase}/v1/translate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(req),
     });
 
     const data = await r.json();
@@ -234,7 +234,7 @@ async function runOnce() {
     renderErrors(data.errors || []);
 
     // DSM + CLI
-    $("respDsm").textContent = pretty((data.input && data.input.dsm) ? data.input.dsm : payload.dsm);
+    $("respDsm").textContent = pretty((data.input && data.input.dsm) ? data.input.dsm : req.dsm);
     $("respCli").textContent = numberCli((data.translation && data.translation.cli) ? data.translation.cli : []);
 
     // Votes + summary
@@ -263,7 +263,7 @@ function resetUI() {
     cb.checked = (cb.value === "deepseek");
   });
 
-  renderPayload();
+  renderExecutionRequest();
   setBadge($("respStatus"), "aguardando…", "");
   renderErrors([]);
   $("respDsm").textContent = "{}";
@@ -298,14 +298,14 @@ function setupSelectors() {
         cb.checked = false;
         $("judgeHint").textContent = "Limite: até 5 juízes.";
       }
-      renderPayload();
+      renderExecutionRequest();
     });
   });
 
-  // Changes -> rerender payload
-  $("ucSelect").addEventListener("change", renderPayload);
-  $("vendorSelect").addEventListener("change", renderPayload);
-  $("translatorSelect").addEventListener("change", renderPayload);
+  // Changes -> rerender request preview
+  $("ucSelect").addEventListener("change", renderExecutionRequest);
+  $("vendorSelect").addEventListener("change", renderExecutionRequest);
+  $("translatorSelect").addEventListener("change", renderExecutionRequest);
 
   $("runBtn").addEventListener("click", runOnce);
   $("resetBtn").addEventListener("click", resetUI);
@@ -328,7 +328,7 @@ async function init() {
     setBadge($("templateStatus"), "templates OK", "ok");
   } catch (e) {
     setBadge($("templateStatus"), "falha templates", "bad");
-    $("payloadPre").textContent = pretty({ error: String(e) });
+    $("requestPre").textContent = pretty({ error: String(e) });
     $("runBtn").disabled = true;
     return;
   }

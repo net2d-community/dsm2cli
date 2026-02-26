@@ -110,15 +110,15 @@ def compute_batch_id(
     judges: Optional[int],
 ) -> str:
     """
-    Batch id is informative; in payload-driven batches it may be mixed.
+    Batch id is informative; in file-driven batches it may be mixed.
     We use placeholders when CLI flags are not provided.
     """
     ts = utc_ts_compact()
 
-    tp = translator_provider or "payload"
-    tm = translator_model or "payload"
-    jp = judge_provider or "payload"
-    jm = judge_model or "payload"
+    tp = translator_provider or "file"
+    tm = translator_model or "file"
+    jp = judge_provider or "file"
+    jm = judge_model or "file"
     jn = judges if judges is not None else -1
 
     file_list = "\n".join(ensure_relative_display(p) for p in files)
@@ -194,24 +194,24 @@ def make_request(
     )
 
 
-def _has_payload_models(data: dict) -> bool:
-    # If the file includes model specs, treat it as a full payload.
+def _has_models_in_file(data: dict) -> bool:
+    # If the file includes model specs, treat it as a full execution request.
     return isinstance(data.get("translator"), dict) or isinstance(data.get("judges"), list)
 
 
 def make_request_from_example_and_args(data: dict, args: argparse.Namespace) -> Dsm2CliRequest:
     """
-    Build request honoring the JSON file payload if present.
+    Build request honoring the JSON file content (full execution request) if present.
 
     Precedence rules:
-    - If CLI flag is provided -> override the payload.
-    - Else, if payload has value -> use payload.
+    - If CLI flag is provided -> override values from the file.
+    - Else, if the file has values -> use the file.
     - Else -> use defaults.
     """
-    payload = copy.deepcopy(data)
+    req_data = copy.deepcopy(data)
 
     # ---- translator ----
-    tr = payload.get("translator")
+    tr = req_data.get("translator")
     if not isinstance(tr, dict):
         tr = {}
 
@@ -228,10 +228,10 @@ def make_request_from_example_and_args(data: dict, args: argparse.Namespace) -> 
     else:
         tr["params"].setdefault("temperature", DEFAULT_TRANSLATOR_TEMPERATURE)
 
-    payload["translator"] = tr
+    req_data["translator"] = tr
 
     # ---- judges ----
-    file_judges = payload.get("judges")
+    file_judges = req_data.get("judges")
     if not isinstance(file_judges, list):
         file_judges = []
 
@@ -246,7 +246,7 @@ def make_request_from_example_and_args(data: dict, args: argparse.Namespace) -> 
         jm = args.judge_model or DEFAULT_JUDGE_MODEL
         jt = args.judge_temperature if args.judge_temperature is not None else DEFAULT_JUDGE_TEMPERATURE
 
-        payload["judges"] = [
+        req_data["judges"] = [
             {
                 "role": f"judge{i}",
                 "provider": jp,
@@ -265,9 +265,9 @@ def make_request_from_example_and_args(data: dict, args: argparse.Namespace) -> 
             jj.setdefault("params", {})
             jj["params"].setdefault("temperature", DEFAULT_JUDGE_TEMPERATURE)
             normalized.append(jj)
-        payload["judges"] = normalized
+        req_data["judges"] = normalized
 
-    return Dsm2CliRequest.model_validate(payload)
+    return Dsm2CliRequest.model_validate(req_data)
 
 
 def extract_verdict_from_response(resp: Dict[str, Any]) -> Optional[str]:
@@ -505,7 +505,7 @@ def run_one(
     """
     data = load_example(example_path)
 
-    # Honor payload models if present; otherwise treat as DSM-only.
+    # Honor model specs from the file if present; otherwise fill defaults.
     req = make_request_from_example_and_args(data, args)
 
     resp_model = run_dsm2cli(req, translator=translator, judge=judge)
@@ -546,7 +546,7 @@ def main() -> int:
     load_dotenv()
 
     parser = argparse.ArgumentParser(description="Run dsm2cli flow using real LLM providers.")
-    parser.add_argument("example_path", nargs="?", help="Path to one JSON example/payload file")
+    parser.add_argument("example_path", nargs="?", help="Path to one JSON example/request file")
 
     # Batch mode
     parser.add_argument("--batch-dsm-dir", default=None, help="Run all *.json under this directory (recursive)")
@@ -556,16 +556,16 @@ def main() -> int:
     parser.add_argument("--no-logs", action="store_true", help="Disable logs even if enabled by .env")
     parser.add_argument("--log-dir", default=None, help="Override log dir (default from DSM2CLI_LOG_DIR, usually 'logs')")
 
-    # LLM configs (defaults None => only override payload if flag is explicitly passed)
-    parser.add_argument("--translator-provider", default=None, help="Translator provider (overrides payload)")
-    parser.add_argument("--translator-model", default=None, help="Translator model (overrides payload)")
-    parser.add_argument("--judge-provider", default=None, help="Judge provider (overrides payload)")
-    parser.add_argument("--judge-model", default=None, help="Judge model (overrides payload)")
-    parser.add_argument("--judges", type=int, default=None, help="Number of judges (overrides payload)")
+    # LLM configs (defaults None => only override values from the file if the flag is explicitly passed)
+    parser.add_argument("--translator-provider", default=None, help="Translator provider (overrides file)")
+    parser.add_argument("--translator-model", default=None, help="Translator model (overrides file)")
+    parser.add_argument("--judge-provider", default=None, help="Judge provider (overrides file)")
+    parser.add_argument("--judge-model", default=None, help="Judge model (overrides file)")
+    parser.add_argument("--judges", type=int, default=None, help="Number of judges (overrides file)")
 
     # Params
-    parser.add_argument("--translator-temperature", type=float, default=None, help="Translator temperature (overrides payload)")
-    parser.add_argument("--judge-temperature", type=float, default=None, help="Judge temperature (overrides payload)")
+    parser.add_argument("--translator-temperature", type=float, default=None, help="Translator temperature (overrides file)")
+    parser.add_argument("--judge-temperature", type=float, default=None, help="Judge temperature (overrides file)")
     parser.add_argument("--max-tokens", type=int, default=None, help="Optional max_tokens for both roles")
 
     args = parser.parse_args()

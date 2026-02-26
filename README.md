@@ -154,9 +154,9 @@ Executa um exemplo usando implementações stub (sem chamar LLMs):
 python -m scripts.run_stub_example examples/dsm/cisco/uc1_access.json
 ```
 
-## 2) LLM via script (payload completo em JSON)
+## 2) LLM via script (execution request completo em JSON)
 
-A forma recomendada é usar arquivos em `examples/payloads/`, que já incluem:
+A forma recomendada é usar arquivos em `examples/requests/`, que já incluem:
 
 - `device`
 - `dsm`
@@ -166,21 +166,21 @@ A forma recomendada é usar arquivos em `examples/payloads/`, que já incluem:
 Exemplo (Cisco UC1: Gemini translator + DeepSeek judge):
 
 ```bash
-python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json
+python -m scripts.run_llm_example examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json
 ```
 
 Exemplo (Huawei UC2: xAI translator + 3 juízes):
 
 ```bash
-python -m scripts.run_llm_example examples/payloads/huawei_uc2_trunk_translator_xai_judges_deepseek_gemini_openai.json
+python -m scripts.run_llm_example examples/requests/huawei_uc2_trunk_translator_xai_judges_deepseek_gemini_openai.json
 ```
 
-## 3) Parametrizando via CLI (sobrescreve o payload)
+## 3) Parametrizando via CLI (sobrescreve o request)
 
 Você pode sobrescrever provider/model/temperaturas por flags (isso substitui o que estiver no JSON):
 
 ```bash
-python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json \
+python -m scripts.run_llm_example examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json \
   --translator-provider openai --translator-model gpt-5 \
   --judge-provider deepseek --judge-model deepseek-chat \
   --judges 3
@@ -189,7 +189,7 @@ python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_
 Ajustar temperaturas:
 
 ```bash
-python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json \
+python -m scripts.run_llm_example examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json \
   --translator-temperature 0.7 \
   --judge-temperature 0.0
 ```
@@ -201,13 +201,13 @@ python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_
 Executar todos os JSONs sob um diretório (recursivo):
 
 ```bash
-python -m scripts.run_llm_example --batch-dsm-dir examples/payloads
+python -m scripts.run_llm_example --batch-dsm-dir examples/requests
 ```
 
 Exemplo completo com sobrescrita por CLI:
 
 ```bash
-python -m scripts.run_llm_example --batch-dsm-dir examples/payloads \
+python -m scripts.run_llm_example --batch-dsm-dir examples/requests \
   --translator-provider openai --translator-model gpt-5 \
   --judge-provider deepseek --judge-model deepseek-chat \
   --judges 3
@@ -217,7 +217,7 @@ python -m scripts.run_llm_example --batch-dsm-dir examples/payloads \
 
 # Web API (FastAPI)
 
-A API encapsula o core do `dsm2cli` e recebe um POST com o mesmo payload JSON usado em `examples/payloads/`.
+A API encapsula o core do `dsm2cli` e recebe um POST com o mesmo JSON de execution request usado em `examples/requests/`.
 
 ## Rodando localmente com uvicorn (dev)
 
@@ -238,7 +238,7 @@ Exemplo com `curl`:
 ```bash
 curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
   -H "Content-Type: application/json" \
-  --data @examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
+  --data @examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
 ```
 
 Nota: o servidor precisa acessar as variáveis do `.env` para habilitar os providers (OPENAI/DEEPSEEK/GEMINI/XAI).
@@ -264,7 +264,7 @@ Testar:
 ```bash
 curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
   -H "Content-Type: application/json" \
-  --data @examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
+  --data @examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
 ```
 
 ---
@@ -294,7 +294,7 @@ Serviços e portas:
 ```bash
 curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
   -H "Content-Type: application/json" \
-  --data @examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
+  --data @examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
 ```
 
 ## Parar os serviços
@@ -310,13 +310,13 @@ docker compose down
 Desativar logs:
 
 ```bash
-python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json --no-logs
+python -m scripts.run_llm_example examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json --no-logs
 ```
 
 Alterar diretório:
 
 ```bash
-python -m scripts.run_llm_example examples/payloads/cisco_uc1_access_translator_gemini_judge_deepseek.json \
+python -m scripts.run_llm_example examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json \
   --log-dir my_custom_logs
 ```
 
