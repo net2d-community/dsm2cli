@@ -358,6 +358,31 @@ Serviços e portas:
 curl -sS -X POST "http://127.0.0.1:8000/v1/translate"   -H "Content-Type: application/json"   --data @examples/requests/cisco_uc1_baseline.json | jq
 ```
 
+---
+## UI (presets via examples/)
+
+A UI lê presets diretamente de `examples/` (mounted no container da UI).
+
+Antes de subir a UI, gere o catálogo:
+
+```bash
+python -m scripts.build_ui_catalog
+```
+
+Depois suba com Docker Compose:
+
+```bash
+docker compose up --build
+```
+
+Acesse:
+
+- UI: http://127.0.0.1:8080
+- API: http://127.0.0.1:8000
+- Swagger: http://127.0.0.1:8000/docs
+
+
+---
 ## Parar os serviços
 
 ```bash

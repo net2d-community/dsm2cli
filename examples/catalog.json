@@ -1,0 +1,24 @@
+{
+  "vendors": [
+    "cisco.json",
+    "huawei.json",
+    "juniper.json"
+  ],
+  "dsms": [
+    "uc1_access.json",
+    "uc2_trunk_with_native.json",
+    "uc3_ipaddr_configuration.json"
+  ],
+  "llm_profiles": [
+    "deepseek_chat.json",
+    "gemini_25_flash.json",
+    "openai_gpt5.json",
+    "xai_grok.json"
+  ],
+  "pipelines": [
+    "baseline_1judge.json",
+    "openai_gpt5_1judge.json",
+    "robust_3judges.json",
+    "xai_grok_1judge.json"
+  ]
+}
