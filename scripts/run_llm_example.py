@@ -542,6 +542,93 @@ def run_one(
     return translation_ok, resp_dict, run_record
 
 
+# =========================
+# Presets (profiles + pipelines)
+# =========================
+
+DEFAULT_PROFILES_DIR = Path("examples/llm_profiles")
+DEFAULT_PIPELINES_DIR = Path("examples/pipelines")
+
+
+def _resolve_json_ref(ref: str, base_dir: Path) -> Path:
+    """
+    Resolve 'ref' to a .json path.
+    - If ref is an existing file path, use it.
+    - Else, try base_dir/<ref> and base_dir/<ref>.json
+    """
+    p = Path(ref)
+    if p.is_file():
+        return p
+
+    cand1 = base_dir / ref
+    if cand1.is_file():
+        return cand1
+
+    cand2 = base_dir / (ref if ref.endswith(".json") else f"{ref}.json")
+    if cand2.is_file():
+        return cand2
+
+    raise FileNotFoundError(f"Could not resolve preset '{ref}' under {base_dir}")
+
+
+def _load_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def apply_pipeline_and_profiles_to_args(args: argparse.Namespace) -> None:
+    """
+    Applies pipeline/profile presets by filling args.* fields ONLY if they are None.
+
+    Precedence (highest -> lowest):
+      1) explicit flags (--translator-provider, --judge-model, etc.)
+      2) presets (--pipeline / --translator-profile / --judge-profile)
+      3) file content (translator/judges inside the request JSON)
+      4) script defaults
+    """
+    profiles_dir = Path(getattr(args, "profiles_dir", None) or DEFAULT_PROFILES_DIR)
+    pipelines_dir = DEFAULT_PIPELINES_DIR
+
+    # ---- pipeline ----
+    if getattr(args, "pipeline", None):
+        pipe_path = _resolve_json_ref(args.pipeline, pipelines_dir)
+        pipe = _load_json(pipe_path)
+
+        if getattr(args, "translator_profile", None) is None and pipe.get("translator_profile"):
+            args.translator_profile = pipe["translator_profile"]
+        if getattr(args, "judge_profile", None) is None and pipe.get("judge_profile"):
+            args.judge_profile = pipe["judge_profile"]
+        if getattr(args, "judges", None) is None and pipe.get("judges") is not None:
+            args.judges = int(pipe["judges"])
+
+    # ---- translator profile ----
+    if getattr(args, "translator_profile", None):
+        tr_path = _resolve_json_ref(args.translator_profile, profiles_dir)
+        tr = _load_json(tr_path)
+
+        if getattr(args, "translator_provider", None) is None and tr.get("provider"):
+            args.translator_provider = tr["provider"]
+        if getattr(args, "translator_model", None) is None and tr.get("model"):
+            args.translator_model = tr["model"]
+
+        temp = (tr.get("params") or {}).get("temperature")
+        if getattr(args, "translator_temperature", None) is None and temp is not None:
+            args.translator_temperature = float(temp)
+
+    # ---- judge profile ----
+    if getattr(args, "judge_profile", None):
+        j_path = _resolve_json_ref(args.judge_profile, profiles_dir)
+        jd = _load_json(j_path)
+
+        if getattr(args, "judge_provider", None) is None and jd.get("provider"):
+            args.judge_provider = jd["provider"]
+        if getattr(args, "judge_model", None) is None and jd.get("model"):
+            args.judge_model = jd["model"]
+
+        temp = (jd.get("params") or {}).get("temperature")
+        if getattr(args, "judge_temperature", None) is None and temp is not None:
+            args.judge_temperature = float(temp)
+
+
 def main() -> int:
     load_dotenv()
 
@@ -557,6 +644,12 @@ def main() -> int:
     parser.add_argument("--log-dir", default=None, help="Override log dir (default from DSM2CLI_LOG_DIR, usually 'logs')")
 
     # LLM configs (defaults None => only override values from the file if the flag is explicitly passed)
+    # Presets (optional)
+    parser.add_argument("--pipeline", default=None, help="Pipeline preset (name or path) under examples/pipelines/")
+    parser.add_argument("--translator-profile", default=None, help="Translator profile (name or path) under examples/llm_profiles/")
+    parser.add_argument("--judge-profile", default=None, help="Judge profile (name or path) under examples/llm_profiles/")
+    parser.add_argument("--profiles-dir", default=None, help="Override profiles dir (default: examples/llm_profiles)")
+
     parser.add_argument("--translator-provider", default=None, help="Translator provider (overrides file)")
     parser.add_argument("--translator-model", default=None, help="Translator model (overrides file)")
     parser.add_argument("--judge-provider", default=None, help="Judge provider (overrides file)")
@@ -569,6 +662,9 @@ def main() -> int:
     parser.add_argument("--max-tokens", type=int, default=None, help="Optional max_tokens for both roles")
 
     args = parser.parse_args()
+
+    # Apply presets (pipeline/profile) by filling args.* only when None
+    apply_pipeline_and_profiles_to_args(args)
 
     if not args.example_path and not args.batch_dsm_dir:
         parser.error("Provide either example_path OR --batch-dsm-dir.")

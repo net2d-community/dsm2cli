@@ -10,7 +10,7 @@ DSM → CLI translator com avaliação semântica estrita via múltiplos juízes
 git clone https://gitlab.com/net2d-community/dsm2cli.git
 cd dsm2cli/
 
-python -m venv env_dsm2cli
+python3 -m venv env_dsm2cli
 source env_dsm2cli/bin/activate
 
 pip install --upgrade pip
@@ -92,7 +92,7 @@ DSM2CLI_DEBUG=1
 
 ## CORS (opcional)
 
-Por padrão, a API permite CORS para qualquer origem (`*`) (MVP demo).
+Por padrão, a API permite CORS para qualquer origem (`*`) (MVP demo).  
 Para restringir, defina origens permitidas (separadas por vírgula):
 
 ```bash
@@ -153,8 +153,10 @@ O diretório `examples/` é organizado para evidenciar a “plugabilidade” do 
 - `examples/vendors/`: descrições de dispositivos (bloco `device`)
 - `examples/dsms/`: intenções em DSM (bloco `dsm`)
 - `examples/requests/`: **Execution Requests** completos (`device + dsm + translator + judges`)
+- `examples/llm_profiles/`: **profiles** reutilizáveis de LLM (provider/model/params)
+- `examples/pipelines/`: **pipelines** (presets) que combinam profiles e número de juízes
 
-> Observação: o core do dsm2cli trata `interface.name` (e demais identificadores) como **string opaca**.
+> Observação: o core do dsm2cli trata `interface.name` (e demais identificadores) como **string opaca**.  
 > Em uso real, a integridade desses valores é responsabilidade da Fonte de Verdade (NSoT) e do inventário.
 
 ## 1) Stub (offline)
@@ -186,19 +188,54 @@ python -m scripts.run_llm_example examples/requests/juniper_uc3_baseline.json
 Você pode sobrescrever provider/model/temperaturas por flags (isso substitui o que estiver no JSON):
 
 ```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json \
-  --translator-provider openai --translator-model gpt-5 \
-  --judge-provider deepseek --judge-model deepseek-chat \
-  --judges 3
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --translator-provider openai --translator-model gpt-5   --judge-provider deepseek --judge-model deepseek-chat   --judges 3
 ```
 
 Ajustar temperaturas:
 
 ```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json \
-  --translator-temperature 0.7 \
-  --judge-temperature 0.0
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --translator-temperature 0.7   --judge-temperature 0.0
 ```
+
+## 4) Presets de LLM (profiles) e pipelines
+
+Para facilitar experimentos sem editar múltiplos arquivos em `examples/requests/`, o `run_llm_example.py` suporta:
+
+- **Profiles** (presets de modelo/temperatura) em `examples/llm_profiles/`
+- **Pipelines** (presets que combinam translator+judge+quantidade de juízes) em `examples/pipelines/`
+
+### Rodar com pipeline preset
+
+```bash
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --pipeline baseline_1judge
+```
+
+Exemplo com 3 juízes:
+
+```bash
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --pipeline robust_3judges
+```
+
+### Rodar com profile (sem pipeline)
+
+Trocar apenas o translator por profile:
+
+```bash
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --translator-profile openai_gpt5
+```
+
+Trocar apenas o judge por profile:
+
+```bash
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --judge-profile deepseek_chat --judges 3
+```
+
+### Precedência (do mais forte para o mais fraco)
+
+1) flags explícitas (`--translator-provider`, `--judge-model`, etc.)  
+2) presets (`--pipeline`, `--translator-profile`, `--judge-profile`)  
+3) valores já presentes no JSON do request (`examples/requests/*.json`)  
+4) defaults do script
 
 ## Montando uma Execution Request a partir de vendor + dsm
 
@@ -244,11 +281,13 @@ Executar todos os JSONs sob um diretório (recursivo):
 python -m scripts.run_llm_example --batch-dsm-dir examples/requests
 ```
 
-## Web API (FastAPI)
+---
+
+# Web API (FastAPI)
 
 A API recebe um POST com o mesmo JSON de Execution Request usado em `examples/requests/`.
 
-Rodando localmente:
+## Rodando localmente
 
 ```bash
 uvicorn apps.api.main:app --reload --host 0.0.0.0 --port 8000
@@ -258,15 +297,17 @@ Endpoints:
 
 - `GET /healthz`
 - `POST /v1/translate`
-- `http://127.0.0.1:8000/docs`
+- Swagger: `http://127.0.0.1:8000/docs`
 
 Exemplo com `curl`:
 
 ```bash
-curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
-  -H "Content-Type: application/json" \
-  --data @examples/requests/cisco_uc1_baseline.json | jq
+curl -sS -X POST "http://127.0.0.1:8000/v1/translate"   -H "Content-Type: application/json"   --data @examples/requests/cisco_uc1_baseline.json | jq
 ```
+
+> Observação: `--pipeline` / `--translator-profile` / `--judge-profile` são recursos do **script CLI**.
+> Na API, os modelos e juízes devem estar explícitos no JSON enviado (Execution Request).
+
 ---
 
 # Docker (build + run)
@@ -286,9 +327,7 @@ docker run --rm -p 8000:8000 --env-file .env dsm2cli-api:dev
 Testar:
 
 ```bash
-curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
-  -H "Content-Type: application/json" \
-  --data @examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
+curl -sS -X POST "http://127.0.0.1:8000/v1/translate"   -H "Content-Type: application/json"   --data @examples/requests/cisco_uc1_baseline.json | jq
 ```
 
 ---
@@ -316,9 +355,7 @@ Serviços e portas:
 ## Testar via curl (API)
 
 ```bash
-curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
-  -H "Content-Type: application/json" \
-  --data @examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json | jq
+curl -sS -X POST "http://127.0.0.1:8000/v1/translate"   -H "Content-Type: application/json"   --data @examples/requests/cisco_uc1_baseline.json | jq
 ```
 
 ## Parar os serviços
@@ -334,14 +371,13 @@ docker compose down
 Desativar logs:
 
 ```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json --no-logs
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json --no-logs
 ```
 
 Alterar diretório:
 
 ```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_access_translator_gemini_judge_deepseek.json \
-  --log-dir my_custom_logs
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --log-dir my_custom_logs
 ```
 
 ---
