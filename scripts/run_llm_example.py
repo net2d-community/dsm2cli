@@ -110,15 +110,15 @@ def compute_batch_id(
     judges: Optional[int],
 ) -> str:
     """
-    Batch id is informative; in payload-driven batches it may be mixed.
+    Batch id is informative; in file-driven batches it may be mixed.
     We use placeholders when CLI flags are not provided.
     """
     ts = utc_ts_compact()
 
-    tp = translator_provider or "payload"
-    tm = translator_model or "payload"
-    jp = judge_provider or "payload"
-    jm = judge_model or "payload"
+    tp = translator_provider or "file"
+    tm = translator_model or "file"
+    jp = judge_provider or "file"
+    jm = judge_model or "file"
     jn = judges if judges is not None else -1
 
     file_list = "\n".join(ensure_relative_display(p) for p in files)
@@ -194,24 +194,24 @@ def make_request(
     )
 
 
-def _has_payload_models(data: dict) -> bool:
-    # If the file includes model specs, treat it as a full payload.
+def _has_models_in_file(data: dict) -> bool:
+    # If the file includes model specs, treat it as a full execution request.
     return isinstance(data.get("translator"), dict) or isinstance(data.get("judges"), list)
 
 
 def make_request_from_example_and_args(data: dict, args: argparse.Namespace) -> Dsm2CliRequest:
     """
-    Build request honoring the JSON file payload if present.
+    Build request honoring the JSON file content (full execution request) if present.
 
     Precedence rules:
-    - If CLI flag is provided -> override the payload.
-    - Else, if payload has value -> use payload.
+    - If CLI flag is provided -> override values from the file.
+    - Else, if the file has values -> use the file.
     - Else -> use defaults.
     """
-    payload = copy.deepcopy(data)
+    req_data = copy.deepcopy(data)
 
     # ---- translator ----
-    tr = payload.get("translator")
+    tr = req_data.get("translator")
     if not isinstance(tr, dict):
         tr = {}
 
@@ -228,10 +228,10 @@ def make_request_from_example_and_args(data: dict, args: argparse.Namespace) -> 
     else:
         tr["params"].setdefault("temperature", DEFAULT_TRANSLATOR_TEMPERATURE)
 
-    payload["translator"] = tr
+    req_data["translator"] = tr
 
     # ---- judges ----
-    file_judges = payload.get("judges")
+    file_judges = req_data.get("judges")
     if not isinstance(file_judges, list):
         file_judges = []
 
@@ -246,7 +246,7 @@ def make_request_from_example_and_args(data: dict, args: argparse.Namespace) -> 
         jm = args.judge_model or DEFAULT_JUDGE_MODEL
         jt = args.judge_temperature if args.judge_temperature is not None else DEFAULT_JUDGE_TEMPERATURE
 
-        payload["judges"] = [
+        req_data["judges"] = [
             {
                 "role": f"judge{i}",
                 "provider": jp,
@@ -265,9 +265,9 @@ def make_request_from_example_and_args(data: dict, args: argparse.Namespace) -> 
             jj.setdefault("params", {})
             jj["params"].setdefault("temperature", DEFAULT_JUDGE_TEMPERATURE)
             normalized.append(jj)
-        payload["judges"] = normalized
+        req_data["judges"] = normalized
 
-    return Dsm2CliRequest.model_validate(payload)
+    return Dsm2CliRequest.model_validate(req_data)
 
 
 def extract_verdict_from_response(resp: Dict[str, Any]) -> Optional[str]:
@@ -505,7 +505,7 @@ def run_one(
     """
     data = load_example(example_path)
 
-    # Honor payload models if present; otherwise treat as DSM-only.
+    # Honor model specs from the file if present; otherwise fill defaults.
     req = make_request_from_example_and_args(data, args)
 
     resp_model = run_dsm2cli(req, translator=translator, judge=judge)
@@ -542,11 +542,98 @@ def run_one(
     return translation_ok, resp_dict, run_record
 
 
+# =========================
+# Presets (profiles + pipelines)
+# =========================
+
+DEFAULT_PROFILES_DIR = Path("examples/llm_profiles")
+DEFAULT_PIPELINES_DIR = Path("examples/pipelines")
+
+
+def _resolve_json_ref(ref: str, base_dir: Path) -> Path:
+    """
+    Resolve 'ref' to a .json path.
+    - If ref is an existing file path, use it.
+    - Else, try base_dir/<ref> and base_dir/<ref>.json
+    """
+    p = Path(ref)
+    if p.is_file():
+        return p
+
+    cand1 = base_dir / ref
+    if cand1.is_file():
+        return cand1
+
+    cand2 = base_dir / (ref if ref.endswith(".json") else f"{ref}.json")
+    if cand2.is_file():
+        return cand2
+
+    raise FileNotFoundError(f"Could not resolve preset '{ref}' under {base_dir}")
+
+
+def _load_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def apply_pipeline_and_profiles_to_args(args: argparse.Namespace) -> None:
+    """
+    Applies pipeline/profile presets by filling args.* fields ONLY if they are None.
+
+    Precedence (highest -> lowest):
+      1) explicit flags (--translator-provider, --judge-model, etc.)
+      2) presets (--pipeline / --translator-profile / --judge-profile)
+      3) file content (translator/judges inside the request JSON)
+      4) script defaults
+    """
+    profiles_dir = Path(getattr(args, "profiles_dir", None) or DEFAULT_PROFILES_DIR)
+    pipelines_dir = DEFAULT_PIPELINES_DIR
+
+    # ---- pipeline ----
+    if getattr(args, "pipeline", None):
+        pipe_path = _resolve_json_ref(args.pipeline, pipelines_dir)
+        pipe = _load_json(pipe_path)
+
+        if getattr(args, "translator_profile", None) is None and pipe.get("translator_profile"):
+            args.translator_profile = pipe["translator_profile"]
+        if getattr(args, "judge_profile", None) is None and pipe.get("judge_profile"):
+            args.judge_profile = pipe["judge_profile"]
+        if getattr(args, "judges", None) is None and pipe.get("judges") is not None:
+            args.judges = int(pipe["judges"])
+
+    # ---- translator profile ----
+    if getattr(args, "translator_profile", None):
+        tr_path = _resolve_json_ref(args.translator_profile, profiles_dir)
+        tr = _load_json(tr_path)
+
+        if getattr(args, "translator_provider", None) is None and tr.get("provider"):
+            args.translator_provider = tr["provider"]
+        if getattr(args, "translator_model", None) is None and tr.get("model"):
+            args.translator_model = tr["model"]
+
+        temp = (tr.get("params") or {}).get("temperature")
+        if getattr(args, "translator_temperature", None) is None and temp is not None:
+            args.translator_temperature = float(temp)
+
+    # ---- judge profile ----
+    if getattr(args, "judge_profile", None):
+        j_path = _resolve_json_ref(args.judge_profile, profiles_dir)
+        jd = _load_json(j_path)
+
+        if getattr(args, "judge_provider", None) is None and jd.get("provider"):
+            args.judge_provider = jd["provider"]
+        if getattr(args, "judge_model", None) is None and jd.get("model"):
+            args.judge_model = jd["model"]
+
+        temp = (jd.get("params") or {}).get("temperature")
+        if getattr(args, "judge_temperature", None) is None and temp is not None:
+            args.judge_temperature = float(temp)
+
+
 def main() -> int:
     load_dotenv()
 
     parser = argparse.ArgumentParser(description="Run dsm2cli flow using real LLM providers.")
-    parser.add_argument("example_path", nargs="?", help="Path to one JSON example/payload file")
+    parser.add_argument("example_path", nargs="?", help="Path to one JSON example/request file")
 
     # Batch mode
     parser.add_argument("--batch-dsm-dir", default=None, help="Run all *.json under this directory (recursive)")
@@ -556,19 +643,28 @@ def main() -> int:
     parser.add_argument("--no-logs", action="store_true", help="Disable logs even if enabled by .env")
     parser.add_argument("--log-dir", default=None, help="Override log dir (default from DSM2CLI_LOG_DIR, usually 'logs')")
 
-    # LLM configs (defaults None => only override payload if flag is explicitly passed)
-    parser.add_argument("--translator-provider", default=None, help="Translator provider (overrides payload)")
-    parser.add_argument("--translator-model", default=None, help="Translator model (overrides payload)")
-    parser.add_argument("--judge-provider", default=None, help="Judge provider (overrides payload)")
-    parser.add_argument("--judge-model", default=None, help="Judge model (overrides payload)")
-    parser.add_argument("--judges", type=int, default=None, help="Number of judges (overrides payload)")
+    # LLM configs (defaults None => only override values from the file if the flag is explicitly passed)
+    # Presets (optional)
+    parser.add_argument("--pipeline", default=None, help="Pipeline preset (name or path) under examples/pipelines/")
+    parser.add_argument("--translator-profile", default=None, help="Translator profile (name or path) under examples/llm_profiles/")
+    parser.add_argument("--judge-profile", default=None, help="Judge profile (name or path) under examples/llm_profiles/")
+    parser.add_argument("--profiles-dir", default=None, help="Override profiles dir (default: examples/llm_profiles)")
+
+    parser.add_argument("--translator-provider", default=None, help="Translator provider (overrides file)")
+    parser.add_argument("--translator-model", default=None, help="Translator model (overrides file)")
+    parser.add_argument("--judge-provider", default=None, help="Judge provider (overrides file)")
+    parser.add_argument("--judge-model", default=None, help="Judge model (overrides file)")
+    parser.add_argument("--judges", type=int, default=None, help="Number of judges (overrides file)")
 
     # Params
-    parser.add_argument("--translator-temperature", type=float, default=None, help="Translator temperature (overrides payload)")
-    parser.add_argument("--judge-temperature", type=float, default=None, help="Judge temperature (overrides payload)")
+    parser.add_argument("--translator-temperature", type=float, default=None, help="Translator temperature (overrides file)")
+    parser.add_argument("--judge-temperature", type=float, default=None, help="Judge temperature (overrides file)")
     parser.add_argument("--max-tokens", type=int, default=None, help="Optional max_tokens for both roles")
 
     args = parser.parse_args()
+
+    # Apply presets (pipeline/profile) by filling args.* only when None
+    apply_pipeline_and_profiles_to_args(args)
 
     if not args.example_path and not args.batch_dsm_dir:
         parser.error("Provide either example_path OR --batch-dsm-dir.")

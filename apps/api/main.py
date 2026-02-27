@@ -7,9 +7,9 @@ from typing import Any, Dict, List, Optional
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
 from dsm2cli.engine import Dsm2CliEngine
+from dsm2cli.schemas import Dsm2CliRequest, Dsm2CliResponse
 
 # Load .env from repo root BEFORE creating the engine (important for --reload too)
 ROOT = Path(__file__).resolve().parents[2]  # apps/api/main.py -> repo root
@@ -57,8 +57,9 @@ def healthz() -> Dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/v1/translate")
-def translate(payload: Dict[str, Any]) -> JSONResponse:
+@app.post("/v1/translate", response_model=Dsm2CliResponse)
+def translate(request: Dsm2CliRequest) -> Dict[str, Any]:
     assert _engine is not None
-    resp = _engine.run_json(payload)
-    return JSONResponse(content=resp)
+    # Pydantic validation happens at request parsing time (Dsm2CliRequest).
+    # Returning dict keeps serialization fast; response_model keeps OpenAPI accurate.
+    return _engine.run_json(request)

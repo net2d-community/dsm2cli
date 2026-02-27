@@ -1,339 +1,422 @@
-/* dsm2cli demo UI (no framework) */
-
-const UC_OPTIONS = [
-  { key: "uc1", label: "UC1 – L2 Access Port Configuration" },
-  { key: "uc2", label: "UC2 – L2 Trunk Port Configuration with Native or Untagged VLAN" },
-  { key: "uc3", label: "UC3 – L3 IPv4 Configuration on SVI" },
-];
-
-const VENDOR_OPTIONS = [
-  { key: "cisco", label: "Cisco (IOS-based campus switch)" },
-  { key: "huawei", label: "Huawei (VRP-based campus switch)" },
-  { key: "juniper", label: "Juniper (JunOS-based campus switch)" },
-];
-
-const PROVIDERS = [
-  { key: "openai", label: "OPENAI", defaultModel: "gpt-5" },
-  { key: "deepseek", label: "DEEPSEEK", defaultModel: "deepseek-chat" },
-  { key: "gemini", label: "GEMINI", defaultModel: "gemini-2.5-flash" },
-  { key: "xai", label: "XAI", defaultModel: "grok-4" },
-];
-
-const DEVICE_CATALOG = {
-  cisco: {
-    manufacturer: "Cisco",
-    model: "2960G-48TC-L",
-    platform: "IOS 15.2(1)E2",
-    name: "sw-cisco-01",
-  },
-  huawei: {
-    manufacturer: "Huawei",
-    model: "S5735-L48T4X-A1",
-    platform: "VRP 8 YunShan V600R024C00SPC500",
-    name: "sw-huawei-01",
-  },
-  juniper: {
-    manufacturer: "Juniper",
-    model: "EX2200-C-12P-2G",
-    platform: "Junos 15.1R7.9",
-    name: "sw-juniper-01",
-  },
-};
-
-// Template files (DSM only). Juniper UC3 uses IRB.
-const TEMPLATE_FILES = {
-  uc1: {
-    cisco: "templates/dsm/uc1_cisco.json",
-    huawei: "templates/dsm/uc1_huawei.json",
-    juniper: "templates/dsm/uc1_juniper.json",
-  },
-  uc2: {
-    cisco: "templates/dsm/uc2_cisco.json",
-    huawei: "templates/dsm/uc2_huawei.json",
-    juniper: "templates/dsm/uc2_juniper.json",
-  },
-  uc3: {
-    cisco: "templates/dsm/uc3_cisco.json",
-    huawei: "templates/dsm/uc3_huawei.json",
-    juniper: "templates/dsm/uc3_juniper.json",
-  },
-};
-
-let DSM_TEMPLATES = {}; // DSM_TEMPLATES[ucKey][vendorKey] => dsm object
+/* dsm2cli UI (presets from /examples) */
 
 function $(id) { return document.getElementById(id); }
+function pretty(obj) { return JSON.stringify(obj, null, 2); }
 
-function setBadge(el, text, kind) {
+const CACHE = new Map();
+
+async function fetchJson(path) {
+  if (CACHE.has(path)) return CACHE.get(path);
+  const r = await fetch(path, { cache: "no-store" });
+  if (!r.ok) throw new Error(`fetch ${path}: HTTP ${r.status}`);
+  const j = await r.json();
+  CACHE.set(path, j);
+  return j;
+}
+
+function defaultApiBase() {
+  const saved = localStorage.getItem("dsm2cli_api_base");
+  const dflt = `http://${window.location.hostname}:8000`;
+  return saved || dflt;
+}
+
+function setCatalogBadge(text, kind) {
+  const el = document.getElementById("catalogStatus");
   el.textContent = text;
-  el.className = "badge" + (kind ? ` ${kind}` : "");
+  el.className = "badge" + (kind ? ` badge-${kind}` : "");
 }
 
-function deepClone(obj) {
-  return JSON.parse(JSON.stringify(obj));
+function setRespBadge(text, kind) {
+  const el = document.getElementById("respStatus");
+  el.textContent = text;
+  el.className = "badge" + (kind ? ` badge-${kind}` : "");
 }
 
-function pretty(obj) {
-  return JSON.stringify(obj, null, 2);
-}
-
-async function loadAllTemplates() {
-  DSM_TEMPLATES = {};
-  for (const uc of Object.keys(TEMPLATE_FILES)) {
-    DSM_TEMPLATES[uc] = {};
-    for (const vendor of Object.keys(TEMPLATE_FILES[uc])) {
-      const path = TEMPLATE_FILES[uc][vendor];
-      const r = await fetch(path);
-      if (!r.ok) throw new Error(`Falha ao carregar template ${path}: HTTP ${r.status}`);
-      const dsm = await r.json();
-      DSM_TEMPLATES[uc][vendor] = dsm;
-    }
-  }
+function toProfileFile(nameOrFile) {
+  if (!nameOrFile) return "";
+  return nameOrFile.endsWith(".json") ? nameOrFile : `${nameOrFile}.json`;
 }
 
 function getApiBase() {
-  const v = $("apiBase").value.trim();
-  return v !== "" ? v : "http://127.0.0.1:8000";
+  const v = document.getElementById("apiBase").value.trim();
+  return v !== "" ? v : defaultApiBase();
 }
 
-function buildPayload() {
-  const ucKey = $("ucSelect").value;
-  const vendorKey = $("vendorSelect").value;
-  const translatorProvider = $("translatorSelect").value;
+function getPath(kind, filename) {
+  return `/examples/${kind}/${filename}`;
+}
 
-  const selectedJudges = Array.from(document.querySelectorAll('input[name="judgeProvider"]:checked'))
-    .map(x => x.value);
+function getCatalogPath() {
+  return `/examples/catalog.json`;
+}
 
-  const device = deepClone(DEVICE_CATALOG[vendorKey]);
-  const dsm = deepClone((DSM_TEMPLATES[ucKey] || {})[vendorKey] || {});
+const state = {
+  catalog: null,
+  vendorFile: null,
+  dsmFile: null,
+  translatorProfileFile: null,
+  translatorTemp: null, // number
+  judges: [], // [{ profileFile, temp }]
+};
 
-  // Translator
-  const trInfo = PROVIDERS.find(p => p.key === translatorProvider);
-  const translator = {
-    role: "translator",
-    provider: translatorProvider,
-    model: trInfo ? trInfo.defaultModel : translatorProvider,
-    params: { temperature: 0.2 },
-  };
+function fillSelect(selectEl, items, placeholder) {
+  selectEl.innerHTML = "";
+  if (placeholder) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = placeholder;
+    selectEl.appendChild(opt);
+  }
+  for (const it of items) {
+    const opt = document.createElement("option");
+    opt.value = it;
+    opt.textContent = it;
+    selectEl.appendChild(opt);
+  }
+}
 
-  // Judges
-  const judges = selectedJudges.map((prov, idx) => {
-    const info = PROVIDERS.find(p => p.key === prov);
-    return {
-      role: `judge${idx + 1}`,
-      provider: prov,
-      model: info ? info.defaultModel : prov,
-      params: { temperature: 0.0 },
+async function refreshTranslatorDetails() {
+  if (!state.translatorProfileFile) return;
+  const prof = await fetchJson(getPath("llm_profiles", state.translatorProfileFile));
+  document.getElementById("trProvider").textContent = prof.provider || "-";
+  document.getElementById("trModel").textContent = prof.model || "-";
+  const temp = (prof.params || {}).temperature;
+  document.getElementById("trTempDefault").textContent = (temp === undefined) ? "-" : String(temp);
+
+  const inp = document.getElementById("translatorTempInput");
+  if (inp.value === "" || inp.value === null) {
+    inp.value = (temp === undefined) ? "" : String(temp);
+  }
+  state.translatorTemp = inp.value === "" ? null : Number(inp.value);
+}
+
+async function refreshJudgeAddDetails() {
+  const f = document.getElementById("judgeAddProfileSelect").value;
+  if (!f) return;
+  const prof = await fetchJson(getPath("llm_profiles", f));
+  document.getElementById("jAddProvider").textContent = prof.provider || "-";
+  document.getElementById("jAddModel").textContent = prof.model || "-";
+  const temp = (prof.params || {}).temperature;
+  document.getElementById("jAddTempDefault").textContent = (temp === undefined) ? "-" : String(temp);
+
+  const inp = document.getElementById("judgeAddTempInput");
+  if (inp.value === "" || inp.value === null) {
+    inp.value = (temp === undefined) ? "" : String(temp);
+  }
+}
+
+function updateJudgeCountHint() {
+  document.getElementById("judgeCountHint").textContent = `${state.judges.length} / 5`;
+  document.getElementById("addJudgeBtn").disabled = state.judges.length >= 5;
+}
+
+async function renderJudgesList() {
+  const wrap = document.getElementById("judgesList");
+  wrap.innerHTML = "";
+
+  updateJudgeCountHint();
+
+  if (state.judges.length === 0) {
+    const d = document.createElement("div");
+    d.className = "small";
+    d.textContent = "Sem juízes. Adicione pelo menos 1 para executar.";
+    wrap.appendChild(d);
+    return;
+  }
+
+  for (let i = 0; i < state.judges.length; i++) {
+    const item = state.judges[i];
+
+    const box = document.createElement("div");
+    box.className = "judge-item";
+
+    const head = document.createElement("div");
+    head.className = "judge-head";
+
+    const title = document.createElement("b");
+    title.textContent = `judge${i + 1}`;
+    head.appendChild(title);
+
+    const rm = document.createElement("button");
+    rm.className = "btn btn-danger";
+    rm.type = "button";
+    rm.textContent = "Remove";
+    rm.style.width = "92px";
+    rm.onclick = () => {
+      state.judges.splice(i, 1);
+      renderJudgesList();
+      buildAndRenderRequest();
     };
-  });
+    head.appendChild(rm);
+
+    box.appendChild(head);
+
+    const row = document.createElement("div");
+    row.className = "row";
+    row.style.gridTemplateColumns = "1fr 1fr";
+    row.style.gap = "8px";
+
+    const selWrap = document.createElement("div");
+    const lab1 = document.createElement("label");
+    lab1.textContent = "Profile";
+    const sel = document.createElement("select");
+    sel.innerHTML = document.getElementById("judgeAddProfileSelect").innerHTML;
+    sel.value = item.profileFile;
+    sel.onchange = async () => {
+      item.profileFile = sel.value;
+      const prof = await fetchJson(getPath("llm_profiles", item.profileFile));
+      const t = (prof.params || {}).temperature;
+      item.temp = (t === undefined) ? null : Number(t);
+      tempInp.value = item.temp === null ? "" : String(item.temp);
+      await renderJudgesList();
+      buildAndRenderRequest();
+    };
+    selWrap.appendChild(lab1);
+    selWrap.appendChild(sel);
+
+    const tmpWrap = document.createElement("div");
+    const lab2 = document.createElement("label");
+    lab2.textContent = "Temperature (override)";
+    const tempInp = document.createElement("input");
+    tempInp.type = "number";
+    tempInp.step = "0.1";
+    tempInp.min = "0";
+    tempInp.max = "2";
+    tempInp.value = item.temp === null ? "" : String(item.temp);
+    tempInp.oninput = () => {
+      item.temp = tempInp.value === "" ? null : Number(tempInp.value);
+      buildAndRenderRequest();
+    };
+    tmpWrap.appendChild(lab2);
+    tmpWrap.appendChild(tempInp);
+
+    row.appendChild(selWrap);
+    row.appendChild(tmpWrap);
+
+    box.appendChild(row);
+
+    const kvs = document.createElement("div");
+    kvs.className = "kvs";
+    kvs.style.marginTop = "8px";
+
+    const prof = await fetchJson(getPath("llm_profiles", item.profileFile));
+    const p = prof.provider || "-";
+    const m = prof.model || "-";
+    const t = (prof.params || {}).temperature;
+
+    kvs.innerHTML = `
+      <div><span>provider</span><code>${p}</code></div>
+      <div><span>model</span><code>${m}</code></div>
+      <div><span>profile.temperature</span><code>${(t===undefined) ? "-" : t}</code></div>
+    `;
+    box.appendChild(kvs);
+
+    wrap.appendChild(box);
+  }
+}
+
+async function applyPipeline() {
+  const pf = document.getElementById("pipelineSelect").value;
+  if (!pf) return;
+
+  const pipe = await fetchJson(getPath("pipelines", pf));
+  const trFile = toProfileFile(pipe.translator_profile);
+  const jFile = toProfileFile(pipe.judge_profile);
+  const n = Number(pipe.judges || 1);
+
+  document.getElementById("translatorProfileSelect").value = trFile;
+  state.translatorProfileFile = trFile;
+  document.getElementById("translatorTempInput").value = "";
+  await refreshTranslatorDetails();
+
+  state.judges = [];
+  const profJ = await fetchJson(getPath("llm_profiles", jFile));
+  const jt = (profJ.params || {}).temperature;
+  for (let i = 0; i < Math.min(5, n); i++) {
+    state.judges.push({ profileFile: jFile, temp: (jt===undefined) ? null : Number(jt) });
+  }
+
+  await renderJudgesList();
+  buildAndRenderRequest();
+}
+
+async function buildExecutionRequest() {
+  const device = await fetchJson(getPath("vendors", state.vendorFile));
+  const dsm = await fetchJson(getPath("dsms", state.dsmFile));
+
+  const trProf = await fetchJson(getPath("llm_profiles", state.translatorProfileFile));
+  const trTemp = state.translatorTemp;
+
+  const translator = { role: "translator", provider: trProf.provider, model: trProf.model, params: {} };
+  if (trTemp !== null && !Number.isNaN(trTemp)) translator.params.temperature = trTemp;
+  else if ((trProf.params || {}).temperature !== undefined) translator.params.temperature = trProf.params.temperature;
+
+  const judges = [];
+  for (let i = 0; i < state.judges.length; i++) {
+    const j = state.judges[i];
+    const prof = await fetchJson(getPath("llm_profiles", j.profileFile));
+    const jj = { role: `judge${i + 1}`, provider: prof.provider, model: prof.model, params: {} };
+
+    const temp = j.temp;
+    if (temp !== null && !Number.isNaN(temp)) jj.params.temperature = temp;
+    else if ((prof.params || {}).temperature !== undefined) jj.params.temperature = prof.params.temperature;
+
+    judges.push(jj);
+  }
 
   return { device, dsm, translator, judges };
 }
 
-function renderPayload() {
-  const payload = buildPayload();
-  $("payloadPre").textContent = pretty(payload);
-
-  const judgeCount = payload.judges.length;
-  $("runBtn").disabled = judgeCount < 1;
-
-  if (judgeCount < 1) {
-    $("judgeHint").textContent = "Selecione pelo menos 1 juiz.";
-  } else {
-    $("judgeHint").textContent = `${judgeCount} juiz(es) selecionado(s).`;
+async function buildAndRenderRequest() {
+  try {
+    const req = await buildExecutionRequest();
+    document.getElementById("requestJson").value = pretty(req);
+    document.getElementById("runBtn").disabled = req.judges.length < 1;
+  } catch (e) {
+    document.getElementById("requestJson").value = pretty({ error: String(e) });
+    document.getElementById("runBtn").disabled = true;
   }
-}
-
-function renderVotes(votes) {
-  if (!votes || votes.length === 0) {
-    $("votesWrap").innerHTML = `<div class="small">Sem votos.</div>`;
-    return;
-  }
-
-  const rows = votes.map(v => {
-    const verdictBadge = v.verdict === "correct"
-      ? `<span class="badge ok">correct</span>`
-      : `<span class="badge bad">incorrect</span>`;
-
-    const types = v.incorrect_types ? v.incorrect_types.join(", ") : "";
-    const findings = (v.findings || [])
-      .map(f => `- [${f.type}] ${f.dsm_path}: ${f.details}`)
-      .join("\n");
-
-    return `
-      <tr>
-        <td>${v.judge_role}</td>
-        <td>${verdictBadge}</td>
-        <td>${types || ""}</td>
-        <td><pre style="white-space:pre-wrap; margin:0;">${(findings || "").replaceAll("<","&lt;")}</pre></td>
-      </tr>
-    `;
-  }).join("");
-
-  $("votesWrap").innerHTML = `
-    <table>
-      <thead>
-        <tr>
-          <th>Judge</th>
-          <th>Verdict</th>
-          <th>Types</th>
-          <th>Findings</th>
-        </tr>
-      </thead>
-      <tbody>${rows}</tbody>
-    </table>
-  `;
-}
-
-function renderErrors(errors) {
-  const wrap = $("respErrors");
-  if (!errors || errors.length === 0) {
-    wrap.style.display = "none";
-    wrap.innerHTML = "";
-    return;
-  }
-
-  const items = errors.map(e => {
-    const where = e.where ? ` (${e.where})` : "";
-    const pm = (e.provider || e.model) ? ` — ${e.provider || ""} ${e.model || ""}` : "";
-    return `<li><b>${e.type}</b>${where}${pm}: ${e.message}</li>`;
-  }).join("");
-
-  wrap.style.display = "block";
-  wrap.innerHTML = `<div class="errorbox"><b>Errors</b><ul>${items}</ul></div>`;
-}
-
-function numberCli(cliLines) {
-  if (!cliLines || cliLines.length === 0) return "";
-  return cliLines.map((l, i) => `${i + 1}: ${l}`).join("\n");
 }
 
 async function runOnce() {
-  const apiBase = getApiBase();
-  const payload = buildPayload();
-
-  setBadge($("respStatus"), "executando…", "warn");
-  renderErrors([]);
-  $("respDsm").textContent = "{}";
-  $("respCli").textContent = "";
-  $("respSummary").textContent = "{}";
-  $("votesWrap").innerHTML = `<div class="small">Aguardando…</div>`;
+  setRespBadge("status: executando…", "warn");
+  document.getElementById("respMeta").textContent = "";
+  document.getElementById("responseJson").value = "{}";
 
   try {
+    const req = await buildExecutionRequest();
+    document.getElementById("requestJson").value = pretty(req);
+
+    const apiBase = getApiBase();
     const r = await fetch(`${apiBase}/v1/translate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(req),
     });
-
     const data = await r.json();
 
-    // Basic status
     const ok = (data.translation && data.translation.status === "ok");
-    setBadge($("respStatus"), ok ? "ok" : "unsupported", ok ? "ok" : "bad");
+    const st = ok ? "ok" : ((data.translation && data.translation.status) ? data.translation.status : "unknown");
+    setRespBadge(`status: ${st}`, ok ? "ok" : "bad");
 
-    renderErrors(data.errors || []);
-
-    // DSM + CLI
-    $("respDsm").textContent = pretty((data.input && data.input.dsm) ? data.input.dsm : payload.dsm);
-    $("respCli").textContent = numberCli((data.translation && data.translation.cli) ? data.translation.cli : []);
-
-    // Votes + summary
-    renderVotes(data.votes || []);
-    $("respSummary").textContent = pretty({
-      request_id: data.request_id,
-      timestamp: data.timestamp,
-      summary: data.summary,
-      timing_ms: data.timing_ms,
-    });
-
-  } catch (err) {
-    setBadge($("respStatus"), "erro de rede", "bad");
-    renderErrors([{ type: "transport", message: String(err), where: "ui->api" }]);
+    document.getElementById("respMeta").textContent = data.request_id ? `request_id: ${data.request_id}` : "";
+    document.getElementById("responseJson").value = pretty(data);
+  } catch (e) {
+    setRespBadge("status: erro", "bad");
+    document.getElementById("responseJson").value = pretty({ error: String(e) });
   }
-}
-
-function resetUI() {
-  // Defaults: UC1 + Cisco + Gemini translator + DeepSeek judge
-  $("ucSelect").value = "uc1";
-  $("vendorSelect").value = "cisco";
-  $("translatorSelect").value = "gemini";
-
-  // Judges: only deepseek selected
-  document.querySelectorAll('input[name="judgeProvider"]').forEach(cb => {
-    cb.checked = (cb.value === "deepseek");
-  });
-
-  renderPayload();
-  setBadge($("respStatus"), "aguardando…", "");
-  renderErrors([]);
-  $("respDsm").textContent = "{}";
-  $("respCli").textContent = "";
-  $("respSummary").textContent = "{}";
-  $("votesWrap").innerHTML = `<div class="small">Aguardando…</div>`;
-}
-
-function setupSelectors() {
-  // UC
-  $("ucSelect").innerHTML = UC_OPTIONS.map(o => `<option value="${o.key}">${o.label}</option>`).join("");
-
-  // Vendor
-  $("vendorSelect").innerHTML = VENDOR_OPTIONS.map(o => `<option value="${o.key}">${o.label}</option>`).join("");
-
-  // Translator provider
-  $("translatorSelect").innerHTML = PROVIDERS.map(p => `<option value="${p.key}">${p.label}</option>`).join("");
-
-  // Judges (checkbox list)
-  $("judgeChecks").innerHTML = PROVIDERS.map(p => `
-    <label class="checkline">
-      <input type="checkbox" name="judgeProvider" value="${p.key}">
-      <span>${p.label}</span>
-    </label>
-  `).join("");
-
-  // Limit to 5 judges
-  document.querySelectorAll('input[name="judgeProvider"]').forEach(cb => {
-    cb.addEventListener("change", () => {
-      const checked = document.querySelectorAll('input[name="judgeProvider"]:checked');
-      if (checked.length > 5) {
-        cb.checked = false;
-        $("judgeHint").textContent = "Limite: até 5 juízes.";
-      }
-      renderPayload();
-    });
-  });
-
-  // Changes -> rerender payload
-  $("ucSelect").addEventListener("change", renderPayload);
-  $("vendorSelect").addEventListener("change", renderPayload);
-  $("translatorSelect").addEventListener("change", renderPayload);
-
-  $("runBtn").addEventListener("click", runOnce);
-  $("resetBtn").addEventListener("click", resetUI);
-
-  $("apiBase").addEventListener("change", () => {
-    localStorage.setItem("dsm2cli_api_base", getApiBase());
-  });
 }
 
 async function init() {
-  // API base default
-  const saved = localStorage.getItem("dsm2cli_api_base");
-  const defaultApi = `http://${window.location.hostname}:8000`;
-  $("apiBase").value = saved || defaultApi;
-
-  setupSelectors();
+  document.getElementById("apiBase").value = defaultApiBase();
+  document.getElementById("apiBase").addEventListener("change", () => {
+    localStorage.setItem("dsm2cli_api_base", getApiBase());
+  });
 
   try {
-    await loadAllTemplates();
-    setBadge($("templateStatus"), "templates OK", "ok");
-  } catch (e) {
-    setBadge($("templateStatus"), "falha templates", "bad");
-    $("payloadPre").textContent = pretty({ error: String(e) });
-    $("runBtn").disabled = true;
-    return;
-  }
+    const catalog = await fetchJson(getCatalogPath());
+    state.catalog = catalog;
+    setCatalogBadge("catalog: ok", "ok");
 
-  resetUI();
+    fillSelect(document.getElementById("vendorSelect"), catalog.vendors || [], null);
+    fillSelect(document.getElementById("dsmSelect"), catalog.dsms || [], null);
+    fillSelect(document.getElementById("translatorProfileSelect"), catalog.llm_profiles || [], null);
+    fillSelect(document.getElementById("judgeAddProfileSelect"), catalog.llm_profiles || [], null);
+    fillSelect(document.getElementById("pipelineSelect"), catalog.pipelines || [], "(nenhum)");
+
+    state.vendorFile = (catalog.vendors || [])[0] || null;
+    state.dsmFile = (catalog.dsms || [])[0] || null;
+
+    const profs = catalog.llm_profiles || [];
+    const trDefault = profs.includes("gemini_25_flash.json") ? "gemini_25_flash.json" : (profs[0] || null);
+    state.translatorProfileFile = trDefault;
+
+    const jDefault = profs.includes("deepseek_chat.json") ? "deepseek_chat.json" : (profs[0] || null);
+
+    document.getElementById("vendorSelect").value = state.vendorFile || "";
+    document.getElementById("dsmSelect").value = state.dsmFile || "";
+    document.getElementById("translatorProfileSelect").value = state.translatorProfileFile || "";
+    document.getElementById("judgeAddProfileSelect").value = jDefault || "";
+
+    if (jDefault) {
+      const jp = await fetchJson(getPath("llm_profiles", jDefault));
+      const jt = (jp.params || {}).temperature;
+      state.judges = [{ profileFile: jDefault, temp: (jt===undefined) ? null : Number(jt) }];
+    }
+
+    const pipes = catalog.pipelines || [];
+    const pDefault = pipes.includes("baseline_1judge.json") ? "baseline_1judge.json" : (pipes[0] || "");
+    document.getElementById("pipelineSelect").value = pDefault;
+
+    document.getElementById("vendorSelect").addEventListener("change", async () => {
+      state.vendorFile = document.getElementById("vendorSelect").value;
+      await buildAndRenderRequest();
+    });
+
+    document.getElementById("dsmSelect").addEventListener("change", async () => {
+      state.dsmFile = document.getElementById("dsmSelect").value;
+      await buildAndRenderRequest();
+    });
+
+    document.getElementById("translatorProfileSelect").addEventListener("change", async () => {
+      state.translatorProfileFile = document.getElementById("translatorProfileSelect").value;
+      document.getElementById("translatorTempInput").value = "";
+      await refreshTranslatorDetails();
+      await buildAndRenderRequest();
+    });
+
+    document.getElementById("translatorTempInput").addEventListener("input", async () => {
+      const v = document.getElementById("translatorTempInput").value;
+      state.translatorTemp = v === "" ? null : Number(v);
+      await buildAndRenderRequest();
+    });
+
+    document.getElementById("judgeAddProfileSelect").addEventListener("change", async () => {
+      document.getElementById("judgeAddTempInput").value = "";
+      await refreshJudgeAddDetails();
+    });
+
+    document.getElementById("addJudgeBtn").addEventListener("click", async () => {
+      if (state.judges.length >= 5) return;
+      const f = document.getElementById("judgeAddProfileSelect").value;
+      if (!f) return;
+
+      const prof = await fetchJson(getPath("llm_profiles", f));
+      const defT = (prof.params || {}).temperature;
+      const v = document.getElementById("judgeAddTempInput").value;
+      const temp = v === "" ? ((defT===undefined) ? null : Number(defT)) : Number(v);
+
+      state.judges.push({ profileFile: f, temp });
+      await renderJudgesList();
+      await buildAndRenderRequest();
+    });
+
+    document.getElementById("clearJudgesBtn").addEventListener("click", async () => {
+      state.judges = [];
+      await renderJudgesList();
+      await buildAndRenderRequest();
+    });
+
+    document.getElementById("applyPipelineBtn").addEventListener("click", applyPipeline);
+    document.getElementById("buildBtn").addEventListener("click", buildAndRenderRequest);
+    document.getElementById("runBtn").addEventListener("click", runOnce);
+
+    await refreshTranslatorDetails();
+    await refreshJudgeAddDetails();
+    await renderJudgesList();
+    await buildAndRenderRequest();
+
+    setRespBadge("status: pronto", "");
+    document.getElementById("responseJson").value = "{}";
+
+  } catch (e) {
+    setCatalogBadge("catalog: erro", "bad");
+    document.getElementById("requestJson").value = pretty({
+      error: String(e),
+      hint: "Gere /examples/catalog.json rodando: python -m scripts.build_ui_catalog"
+    });
+    document.getElementById("runBtn").disabled = true;
+  }
 }
 
 document.addEventListener("DOMContentLoaded", init);

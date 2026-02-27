@@ -1,0 +1,5 @@
+{
+  "translator_profile": "gemini_25_flash",
+  "judge_profile": "deepseek_chat",
+  "judges": 3
+}

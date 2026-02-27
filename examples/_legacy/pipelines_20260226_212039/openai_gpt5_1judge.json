@@ -1,0 +1,5 @@
+{
+  "translator_profile": "openai_gpt5",
+  "judge_profile": "deepseek_chat",
+  "judges": 1
+}
