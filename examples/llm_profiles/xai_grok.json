@@ -1,5 +1,5 @@
 {
   "provider": "xai",
-  "model": "grok-2-latest",
+  "model": "grok-3",
   "params": { "temperature": 0.2 }
 }
