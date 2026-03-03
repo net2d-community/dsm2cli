@@ -154,6 +154,33 @@ class TimingMs(BaseModel):
     total_judging: Optional[int] = None
 
 
+
+
+# =========================
+# Token usage (optional)
+# =========================
+
+class TokenUsage(BaseModel):
+    prompt_tokens: Optional[int] = None
+    completion_tokens: Optional[int] = None
+    total_tokens: Optional[int] = None
+
+
+class TokensUsage(BaseModel):
+    translator: Optional[TokenUsage] = None
+    judges: Optional[Dict[str, TokenUsage]] = None
+    total: Optional[TokenUsage] = None
+
+
+# =========================
+# Tokens per second (derived)
+# =========================
+
+class TokensPerSec(BaseModel):
+    translator: Optional[float] = None
+    judges: Optional[Dict[str, float]] = None
+    total: Optional[float] = None
+
 # =========================
 # Request / Response
 # =========================
@@ -189,6 +216,8 @@ class Dsm2CliResponse(BaseModel):
     votes: Optional[List[Vote]] = None
     summary: Optional[Summary] = None
     timing_ms: Optional[TimingMs] = None
+    tokens_usage: Optional[TokensUsage] = None
+    tokens_per_sec: Optional[TokensPerSec] = None
 
     # Optional consolidated list of errors (useful for API consumers)
     errors: Optional[List[ErrorInfo]] = None

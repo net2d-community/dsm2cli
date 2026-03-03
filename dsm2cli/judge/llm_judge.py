@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import os
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from pydantic import ValidationError
 
-from ..llm.base import LLMRequest
+from ..llm.base import LLMRequest, LLMTokenUsage
 from ..llm.base import LLMError, LLMJsonParseError, LLMResponseError, LLMTransportError
 from ..llm.openai_compatible import OpenAICompatibleClient
 from ..schemas import DeviceSpec, ErrorInfo, Finding, IncorrectType, ModelSpec, Vote
@@ -68,14 +69,17 @@ class LLMJudge:
         self._system = system_prompt
         self._max_tokens = max_tokens
 
-    def evaluate(
+    def evaluate_with_usage(
         self,
         judge_role: str,
         device: DeviceSpec,
         dsm: Dict[str, Any],
         cli: List[str],
         model_spec: ModelSpec,
-    ) -> Vote:
+    ) -> tuple[Vote, Optional[LLMTokenUsage]]:
+        """
+        Evaluate a translation and (when available) return token usage from the provider.
+        """
         try:
             user_prompt = _render_template(
                 self._template,
@@ -91,7 +95,9 @@ class LLMJudge:
                 max_tokens=self._max_tokens,
             )
 
-            data = self._llm.generate_json(req, model_spec=model_spec)
+            res = self._llm.generate_json(req, model_spec=model_spec)
+            data = res.data
+            usage = res.usage
 
             # Ensure judge_role is set correctly (don't trust the model)
             data["judge_role"] = judge_role
@@ -101,43 +107,64 @@ class LLMJudge:
             # Contract guardrails (minimal):
             if vote.verdict == "incorrect":
                 if not vote.incorrect_types:
-                    return self._structural_failure(
-                        judge_role,
-                        "Judge returned verdict=incorrect but missing incorrect_types.",
-                        error=ErrorInfo(
-                            type="contract",
-                            message="Judge returned verdict=incorrect but missing incorrect_types.",
-                            where=f"judge:{judge_role}",
-                            provider=model_spec.provider,
-                            model=model_spec.model,
+                    return (
+                        self._structural_failure(
+                            judge_role,
+                            "Judge returned verdict=incorrect but missing incorrect_types.",
+                            error=ErrorInfo(
+                                type="contract",
+                                message="Judge returned verdict=incorrect but missing incorrect_types.",
+                                where=f"judge:{judge_role}",
+                                provider=model_spec.provider,
+                                model=model_spec.model,
+                            ),
                         ),
+                        usage,
                     )
-                # Ensure incorrect_types contains only allowed values (Pydantic should already enforce)
-                # Also allow findings/evidence_map to be optional.
 
-            return vote
+            return vote, usage
 
         except (LLMTransportError, LLMResponseError, LLMJsonParseError, LLMError, ValidationError) as e:
-            return self._structural_failure(
-                judge_role,
-                f"Judge output invalid or evaluation failed: {type(e).__name__}: {e}",
-                error=_to_error_info(e, where=f"judge:{judge_role}", model_spec=model_spec),
+            if os.getenv("DSM2CLI_DEBUG") == "1":
+                print(f"[LLMJudge:{judge_role}] ERROR: {type(e).__name__}: {e}")
+            return (
+                self._structural_failure(
+                    judge_role,
+                    f"Judge output invalid or evaluation failed: {type(e).__name__}: {e}",
+                    error=_to_error_info(e, where=f"judge:{judge_role}", model_spec=model_spec),
+                ),
+                None,
             )
 
         except Exception as e:
-            return self._structural_failure(
-                judge_role,
-                f"Judge output invalid or evaluation failed: {type(e).__name__}: {e}",
-                error=ErrorInfo(
-                    type="unknown",
-                    message=f"Unexpected judge failure: {type(e).__name__}: {e}",
-                    where=f"judge:{judge_role}",
-                    provider=model_spec.provider,
-                    model=model_spec.model,
+            if os.getenv("DSM2CLI_DEBUG") == "1":
+                print(f"[LLMJudge:{judge_role}] ERROR: {type(e).__name__}: {e}")
+            return (
+                self._structural_failure(
+                    judge_role,
+                    f"Judge output invalid or evaluation failed: {type(e).__name__}: {e}",
+                    error=ErrorInfo(
+                        type="unknown",
+                        message=f"Unexpected judge failure: {type(e).__name__}: {e}",
+                        where=f"judge:{judge_role}",
+                        provider=model_spec.provider,
+                        model=model_spec.model,
+                    ),
                 ),
+                None,
             )
 
-    @staticmethod
+    def evaluate(
+        self,
+        judge_role: str,
+        device: DeviceSpec,
+        dsm: Dict[str, Any],
+        cli: List[str],
+        model_spec: ModelSpec,
+    ) -> Vote:
+        vote, _usage = self.evaluate_with_usage(judge_role, device, dsm, cli, model_spec)
+        return vote
+
     def _structural_failure(judge_role: str, details: str, *, error: Optional[ErrorInfo] = None) -> Vote:
         return Vote(
             judge_role=judge_role,

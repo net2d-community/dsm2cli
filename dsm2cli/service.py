@@ -12,6 +12,9 @@ from .schemas import (
     ErrorInfo,
     JudgePolicy,
     TimingMs,
+    TokensUsage,
+    TokenUsage,
+    TokensPerSec,
     TranslationResult,
     Vote,
 )
@@ -53,6 +56,66 @@ def _collect_errors(translation: TranslationResult, votes: Optional[List[Vote]] 
     return errors or None
 
 
+
+
+def _to_token_usage(u) -> Optional[TokenUsage]:
+    if u is None:
+        return None
+    # Accept any object with attributes prompt_tokens/completion_tokens/total_tokens
+    try:
+        prompt = getattr(u, "prompt_tokens", None)
+        completion = getattr(u, "completion_tokens", None)
+        total = getattr(u, "total_tokens", None)
+        # Normalize total_tokens: always prompt+completion when both are available.
+        if prompt is not None and completion is not None:
+            total = int(prompt) + int(completion)
+        return TokenUsage(
+            prompt_tokens=prompt,
+            completion_tokens=completion,
+            total_tokens=total,
+        )
+    except Exception:
+        return None
+
+
+def _effective_total(u: TokenUsage) -> Optional[int]:
+    if u.total_tokens is not None:
+        return u.total_tokens
+    if u.prompt_tokens is not None and u.completion_tokens is not None:
+        return int(u.prompt_tokens) + int(u.completion_tokens)
+    return None
+
+
+def _compute_tokens_total(tokens: List[TokenUsage]) -> Optional[TokenUsage]:
+    if not tokens:
+        return None
+
+    p_vals = [t.prompt_tokens for t in tokens if t.prompt_tokens is not None]
+    c_vals = [t.completion_tokens for t in tokens if t.completion_tokens is not None]
+    tot_vals = [(_effective_total(t) or None) for t in tokens]
+    tot_vals = [v for v in tot_vals if v is not None]
+
+    prompt_total = sum(p_vals) if p_vals else None
+    completion_total = sum(c_vals) if c_vals else None
+    total_total = sum(tot_vals) if tot_vals else None
+
+    if prompt_total is None and completion_total is None and total_total is None:
+        return None
+
+    return TokenUsage(
+        prompt_tokens=prompt_total,
+        completion_tokens=completion_total,
+        total_tokens=total_total,
+    )
+
+
+def _tps(total_tokens: int | None, ms: int | None) -> float | None:
+    if total_tokens is None or ms is None:
+        return None
+    if ms <= 0:
+        return None
+    return float(total_tokens) / (float(ms) / 1000.0)
+
 def run_dsm2cli(
     request: Dsm2CliRequest,
     translator: TranslatorProtocol,
@@ -74,7 +137,12 @@ def run_dsm2cli(
 
     # ---- Translation ----
     t0 = time.perf_counter()
-    translation = translator.translate(request.device, request.dsm, request.translator)
+    # Translator (with optional token usage)
+    tr_usage = None
+    if hasattr(translator, "translate_with_usage"):
+        translation, tr_usage = translator.translate_with_usage(request.device, request.dsm, request.translator)  # type: ignore[attr-defined]
+    else:
+        translation = translator.translate(request.device, request.dsm, request.translator)
     t1 = time.perf_counter()
     translator_ms = int(round((t1 - t0) * 1000))
 
@@ -83,6 +151,8 @@ def run_dsm2cli(
         judges={},
         total_judging=None,
     )
+
+    tokens_usage = TokensUsage(translator=_to_token_usage(tr_usage), judges={}, total=None)
 
     # If unsupported, return early (no votes/summary)
     if translation.status != "ok":
@@ -104,6 +174,12 @@ def run_dsm2cli(
             votes=None,
             summary=None,
             timing_ms=timing,
+            tokens_usage=tokens_usage,
+            tokens_per_sec=TokensPerSec(
+                translator=_tps(tokens_usage.translator.total_tokens if tokens_usage.translator else None, timing.translator),
+                judges=None,
+                total=None,
+            ),
             errors=errors,
         )
 
@@ -114,14 +190,52 @@ def run_dsm2cli(
     for js in request.judges:
         judge_role = js.role or "judge"
         v0 = time.perf_counter()
-        vote = judge.evaluate(judge_role, request.device, request.dsm, translation.cli, js)
+        j_usage = None
+        if hasattr(judge, "evaluate_with_usage"):
+            vote, j_usage = judge.evaluate_with_usage(judge_role, request.device, request.dsm, translation.cli, js)  # type: ignore[attr-defined]
+        else:
+            vote = judge.evaluate(judge_role, request.device, request.dsm, translation.cli, js)
         v1 = time.perf_counter()
 
         timing.judges[judge_role] = int(round((v1 - v0) * 1000))
+        if j_usage is not None:
+            tokens_usage.judges[judge_role] = _to_token_usage(j_usage)
         votes.append(vote)
 
     j1 = time.perf_counter()
     timing.total_judging = int(round((j1 - j0) * 1000))
+
+    # Compute aggregated token usage
+    _parts = []
+    if tokens_usage.translator is not None:
+        _parts.append(tokens_usage.translator)
+    if tokens_usage.judges:
+        for _ju in tokens_usage.judges.values():
+            if _ju is not None:
+                _parts.append(_ju)
+    tokens_usage.total = _compute_tokens_total(_parts) if _parts else None
+
+    # Compute tokens_per_sec (derived; provider-agnostic)
+    tps = TokensPerSec(translator=None, judges={}, total=None)
+
+    if tokens_usage.translator is not None:
+        tps.translator = _tps(tokens_usage.translator.total_tokens, timing.translator)
+
+    if tokens_usage.judges:
+        for role, u in tokens_usage.judges.items():
+            if u is not None:
+                tps.judges[role] = _tps(u.total_tokens, (timing.judges or {}).get(role))
+    if not tps.judges:
+        tps.judges = None
+
+    total_ms = None
+    if timing.translator is not None and timing.total_judging is not None:
+        total_ms = int(timing.translator) + int(timing.total_judging)
+    if tokens_usage.total is not None:
+        tps.total = _tps(tokens_usage.total.total_tokens, total_ms)
+
+    if not tokens_usage.judges:
+        tokens_usage.judges = None
 
     # ---- Aggregate ----
     summary = aggregate_votes(votes)
@@ -145,5 +259,7 @@ def run_dsm2cli(
         votes=votes,
         summary=summary,
         timing_ms=timing,
+        tokens_usage=tokens_usage,
+        tokens_per_sec=tps,
         errors=errors,
     )

@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional, List
 
 from pydantic import ValidationError
 
-from ..llm.base import LLMRequest
+from ..llm.base import LLMRequest, LLMTokenUsage
 from ..llm.base import LLMError, LLMJsonParseError, LLMResponseError, LLMTransportError
 from ..llm.openai_compatible import OpenAICompatibleClient
 from ..schemas import DeviceSpec, ErrorInfo, ModelSpec, TranslationResult
@@ -69,7 +69,12 @@ class LLMTranslator:
         self._system = system_prompt
         self._max_tokens = max_tokens
 
-    def translate(self, device: DeviceSpec, dsm: Dict[str, Any], model_spec: ModelSpec) -> TranslationResult:
+    def translate_with_usage(
+        self, device: DeviceSpec, dsm: Dict[str, Any], model_spec: ModelSpec
+    ) -> tuple[TranslationResult, Optional[LLMTokenUsage]]:
+        """
+        Translate DSM -> CLI and (when available) return token usage from the provider.
+        """
         try:
             user_prompt = _render_template(self._template, device_spec=device, dsm=dsm)
 
@@ -79,7 +84,9 @@ class LLMTranslator:
                 max_tokens=self._max_tokens,
             )
 
-            data = self._llm.generate_json(req, model_spec=model_spec)
+            res = self._llm.generate_json(req, model_spec=model_spec)
+            data = res.data
+            usage = res.usage
 
             # Validate and normalize according to our schema
             result = TranslationResult.model_validate(data)
@@ -90,43 +97,57 @@ class LLMTranslator:
 
             # Enforce hard rule: if status is ok, cli must be non-empty list of strings.
             if result.status == "ok" and not result.cli:
-                return TranslationResult(
-                    status="unsupported",
-                    cli=[],
-                    error=ErrorInfo(
-                        type="contract",
-                        message="Translator returned status=ok but an empty/blank CLI list (after normalization).",
-                        where="translator",
-                        provider=model_spec.provider,
-                        model=model_spec.model,
+                return (
+                    TranslationResult(
+                        status="unsupported",
+                        cli=[],
+                        error=ErrorInfo(
+                            type="contract",
+                            message="Translator returned status=ok but an empty/blank CLI list (after normalization).",
+                            where="translator",
+                            provider=model_spec.provider,
+                            model=model_spec.model,
+                        ),
                     ),
+                    usage,
                 )
 
-            return result
+            return result, usage
 
         except (LLMTransportError, LLMResponseError, LLMJsonParseError, LLMError, ValidationError) as e:
             if os.getenv("DSM2CLI_DEBUG") == "1":
                 print(f"[LLMTranslator] ERROR: {type(e).__name__}: {e}")
-            return TranslationResult(
-                status="unsupported",
-                cli=[],
-                error=_to_error_info(e, where="translator", model_spec=model_spec),
+            return (
+                TranslationResult(
+                    status="unsupported",
+                    cli=[],
+                    error=_to_error_info(e, where="translator", model_spec=model_spec),
+                ),
+                None,
             )
 
         except Exception as e:
             if os.getenv("DSM2CLI_DEBUG") == "1":
                 print(f"[LLMTranslator] ERROR: {type(e).__name__}: {e}")
-            return TranslationResult(
-                status="unsupported",
-                cli=[],
-                error=ErrorInfo(
-                    type="unknown",
-                    message=f"Unexpected translator failure: {type(e).__name__}: {e}",
-                    where="translator",
-                    provider=model_spec.provider,
-                    model=model_spec.model,
+            return (
+                TranslationResult(
+                    status="unsupported",
+                    cli=[],
+                    error=ErrorInfo(
+                        type="unknown",
+                        message=f"Unexpected translator failure: {type(e).__name__}: {e}",
+                        where="translator",
+                        provider=model_spec.provider,
+                        model=model_spec.model,
+                    ),
                 ),
+                None,
             )
+
+    def translate(self, device: DeviceSpec, dsm: Dict[str, Any], model_spec: ModelSpec) -> TranslationResult:
+        result, _usage = self.translate_with_usage(device, dsm, model_spec)
+        return result
+
 
 
 def _to_error_info(e: Exception, *, where: str, model_spec: ModelSpec) -> ErrorInfo:
