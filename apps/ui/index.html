@@ -135,6 +135,23 @@
           <h3>Execution Request (JSON)</h3>
           <textarea id="requestJson" spellcheck="false">{}</textarea>
           <div class="hint">Este é o JSON final que vai para <code>/v1/translate</code>.</div>
+
+        </div>
+
+        <div class="card" id="summaryCard">
+          <h3>Summary (human-readable)</h3>
+
+          <div class="kvs" id="summaryGeneral">
+            <div><span>verdict</span><code id="sumVerdict">-</code></div>
+            <div><span>majority_threshold</span><code id="sumMajority">-</code></div>
+            <div><span>total_tokens</span><code id="sumTokens">-</code></div>
+            <div><span>total_time_ms</span><code id="sumTimeMs">-</code></div>
+            <div><span>tokens/sec</span><code id="sumTps">-</code></div>
+          </div>
+
+          <div id="summaryRoles" style="margin-top:8px;">
+            <div class="small">Execute uma tradução para ver o resumo dos juízes.</div>
+          </div>
         </div>
 
         <div class="card">

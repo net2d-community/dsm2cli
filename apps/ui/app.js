@@ -301,11 +301,160 @@ async function runOnce() {
 
     document.getElementById("respMeta").textContent = data.request_id ? `request_id: ${data.request_id}` : "";
     document.getElementById("responseJson").value = pretty(data);
+
+    // summary panel
+    renderSummary(data);
   } catch (e) {
     setRespBadge("status: erro", "bad");
     document.getElementById("responseJson").value = pretty({ error: String(e) });
   }
 }
+
+
+function fmt(n, digits=2) {
+  if (n === null || n === undefined) return "-";
+  if (typeof n === "number") return n.toFixed(digits);
+  return String(n);
+}
+function fmtInt(n) {
+  if (n === null || n === undefined) return "-";
+  return String(Math.trunc(Number(n)));
+}
+function safe(obj, path, dflt=null) {
+  try {
+    let cur = obj;
+    for (const k of path) cur = cur[k];
+    return (cur === undefined) ? dflt : cur;
+  } catch {
+    return dflt;
+  }
+}
+function usageLine(u) {
+  if (!u) return "tokens: -";
+  const p = (u.prompt_tokens ?? "-");
+  const c = (u.completion_tokens ?? "-");
+  const t = (u.total_tokens ?? "-");
+  return `tokens: prompt=${p} completion=${c} total=${t}`;
+}
+function getTemp(spec) {
+  const t = spec && spec.params ? spec.params.temperature : undefined;
+  return (t === undefined || t === null) ? "-" : String(t);
+}
+function computeOverallVerdict(resp) {
+  const s = resp && resp.summary;
+  if (!s) return "-";
+  const c = safe(s, ["correct", "count"], 0);
+  const ic = safe(s, ["incorrect", "count"], 0);
+  if (c > ic) return "correct";
+  if (ic > c) return "incorrect";
+  return "-";
+}
+
+function renderSummary(resp) {
+  // General
+  const verdict = computeOverallVerdict(resp);
+  const maj = safe(resp, ["policy", "majority_threshold"], null);
+  const totalTokens = safe(resp, ["tokens_usage", "total", "total_tokens"], null);
+
+  const trMs = safe(resp, ["timing_ms", "translator"], null);
+  const judMs = safe(resp, ["timing_ms", "total_judging"], null);
+  const totalMs = (trMs !== null && judMs !== null) ? (Number(trMs) + Number(judMs)) : null;
+
+  const totalTps = safe(resp, ["tokens_per_sec", "total"], null);
+
+  const elVerd = document.getElementById("sumVerdict");
+  const elMaj = document.getElementById("sumMajority");
+  const elTok = document.getElementById("sumTokens");
+  const elMs = document.getElementById("sumTimeMs");
+  const elTps = document.getElementById("sumTps");
+  const wrap = document.getElementById("summaryRoles");
+
+  if (!elVerd || !wrap) return; // UI sem Summary
+
+  elVerd.textContent = verdict;
+  elMaj.textContent = (maj === null) ? "-" : String(maj);
+  elTok.textContent = (totalTokens === null) ? "-" : String(totalTokens);
+  elMs.textContent = (totalMs === null) ? "-" : fmtInt(totalMs);
+  elTps.textContent = (totalTps === null) ? "-" : fmt(totalTps, 2);
+
+  wrap.innerHTML = "";
+
+  if (!resp || typeof resp !== "object") {
+    wrap.innerHTML = `<div class="small">Sem resposta.</div>`;
+    return;
+  }
+
+  // Translator block
+  const tr = safe(resp, ["input", "translator"], null);
+  const trUsage = safe(resp, ["tokens_usage", "translator"], null);
+  const trTps = safe(resp, ["tokens_per_sec", "translator"], null);
+  const trTime = safe(resp, ["timing_ms", "translator"], null);
+
+  if (tr) {
+    const div = document.createElement("div");
+    div.className = "judge-item";
+    div.innerHTML = `
+      <div class="judge-head">
+        <b>Translator</b>
+        <span class="badge">provider=${tr.provider || "-"} model=${tr.model || "-"}</span>
+      </div>
+      <div class="kvs">
+        <div><span>temperature</span><code>${getTemp(tr)}</code></div>
+        <div><span>time_ms</span><code>${fmtInt(trTime)}</code></div>
+        <div><span>${usageLine(trUsage)}</span><code></code></div>
+        <div><span>tokens/sec</span><code>${fmt(trTps, 2)}</code></div>
+      </div>
+    `;
+    wrap.appendChild(div);
+  }
+
+  // Judges blocks
+  const judges = safe(resp, ["input", "judges"], []) || [];
+  const votes = resp.votes || [];
+
+  for (const j of judges) {
+    const role = j.role || "-";
+    const vote = votes.find(v => v.judge_role === role);
+    const verdictJ = vote ? vote.verdict : "-";
+    const types = (vote && vote.incorrect_types) ? vote.incorrect_types : [];
+    const findings = (vote && vote.findings) ? vote.findings : [];
+
+    const jUsage = safe(resp, ["tokens_usage", "judges", role], null);
+    const jTps = safe(resp, ["tokens_per_sec", "judges", role], null);
+    const jTime = safe(resp, ["timing_ms", "judges", role], null);
+
+    const typesText = (types && types.length) ? types.join(", ") : "-";
+    const findingText = (findings && findings.length) ? (findings[0].details || findings[0].type || "") : "";
+
+    const div = document.createElement("div");
+    div.className = "judge-item";
+    div.innerHTML = `
+      <div class="judge-head">
+        <b>${role}</b>
+        <span class="badge">verdict=${verdictJ}</span>
+      </div>
+
+      <div class="small" style="margin-bottom:6px;">
+        provider=${j.provider || "-"} · model=${j.model || "-"} · temperature=${getTemp(j)}
+      </div>
+
+      <div class="kvs">
+        <div><span>error_types</span><code>${typesText}</code></div>
+        <div><span>time_ms</span><code>${fmtInt(jTime)}</code></div>
+        <div><span>${usageLine(jUsage)}</span><code></code></div>
+        <div><span>tokens/sec</span><code>${fmt(jTps, 2)}</code></div>
+      </div>
+
+      ${findingText ? `<div class="hint"><b>finding:</b> ${findingText}</div>` : ``}
+    `;
+    wrap.appendChild(div);
+  }
+
+  if (!judges.length) {
+    wrap.innerHTML = `<div class="small">Sem judges no request.</div>`;
+  }
+}
+
 
 async function init() {
   document.getElementById("apiBase").value = defaultApiBase();
