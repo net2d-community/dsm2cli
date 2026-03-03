@@ -1,0 +1,224 @@
+from __future__ import annotations
+
+import time
+import uuid
+from datetime import datetime, timezone
+from typing import List, Optional
+
+from .aggregator import aggregate_votes
+from .schemas import (
+    Dsm2CliRequest,
+    Dsm2CliResponse,
+    ErrorInfo,
+    JudgePolicy,
+    TimingMs,
+    TokensUsage,
+    TokenUsage,
+    TranslationResult,
+    Vote,
+)
+
+
+class TranslatorProtocol:
+    """
+    Minimal protocol for Translator implementations.
+    """
+    def translate(self, device, dsm, model_spec) -> TranslationResult:  # pragma: no cover
+        raise NotImplementedError
+
+
+class JudgeProtocol:
+    """
+    Minimal protocol for Judge implementations.
+    """
+    def evaluate(self, judge_role: str, device, dsm, cli, model_spec) -> Vote:  # pragma: no cover
+        raise NotImplementedError
+
+
+def _collect_errors(translation: TranslationResult, votes: Optional[List[Vote]] = None) -> Optional[List[ErrorInfo]]:
+    """
+    Consolidate all structured errors into response.errors.
+    - translation.error
+    - each vote.error
+    Returns None if empty.
+    """
+    errors: List[ErrorInfo] = []
+
+    if translation and translation.error is not None:
+        errors.append(translation.error)
+
+    if votes:
+        for v in votes:
+            if v and v.error is not None:
+                errors.append(v.error)
+
+    return errors or None
+
+
+
+
+def _to_token_usage(u) -> Optional[TokenUsage]:
+    if u is None:
+        return None
+    # Accept any object with attributes prompt_tokens/completion_tokens/total_tokens
+    try:
+        return TokenUsage(
+            prompt_tokens=getattr(u, "prompt_tokens", None),
+            completion_tokens=getattr(u, "completion_tokens", None),
+            total_tokens=getattr(u, "total_tokens", None),
+        )
+    except Exception:
+        return None
+
+
+def _effective_total(u: TokenUsage) -> Optional[int]:
+    if u.total_tokens is not None:
+        return u.total_tokens
+    if u.prompt_tokens is not None and u.completion_tokens is not None:
+        return int(u.prompt_tokens) + int(u.completion_tokens)
+    return None
+
+
+def _compute_tokens_total(tokens: List[TokenUsage]) -> Optional[TokenUsage]:
+    if not tokens:
+        return None
+
+    p_vals = [t.prompt_tokens for t in tokens if t.prompt_tokens is not None]
+    c_vals = [t.completion_tokens for t in tokens if t.completion_tokens is not None]
+    tot_vals = [(_effective_total(t) or None) for t in tokens]
+    tot_vals = [v for v in tot_vals if v is not None]
+
+    prompt_total = sum(p_vals) if p_vals else None
+    completion_total = sum(c_vals) if c_vals else None
+    total_total = sum(tot_vals) if tot_vals else None
+
+    if prompt_total is None and completion_total is None and total_total is None:
+        return None
+
+    return TokenUsage(
+        prompt_tokens=prompt_total,
+        completion_tokens=completion_total,
+        total_tokens=total_total,
+    )
+
+def run_dsm2cli(
+    request: Dsm2CliRequest,
+    translator: TranslatorProtocol,
+    judge: JudgeProtocol,
+    *,
+    include_policy: bool = True,
+) -> Dsm2CliResponse:
+    """
+    Orchestrates the DSM -> CLI translation and multi-judge evaluation.
+
+    MVP notes:
+    - Synchronous execution.
+    - No retries / no parallelism.
+    - No persistence.
+    - Assumes request schemas are already validated (Pydantic).
+    """
+    request_id = str(uuid.uuid4())
+    timestamp = datetime.now(timezone.utc).astimezone()  # local tz offset in ISO output
+
+    # ---- Translation ----
+    t0 = time.perf_counter()
+    # Translator (with optional token usage)
+    tr_usage = None
+    if hasattr(translator, "translate_with_usage"):
+        translation, tr_usage = translator.translate_with_usage(request.device, request.dsm, request.translator)  # type: ignore[attr-defined]
+    else:
+        translation = translator.translate(request.device, request.dsm, request.translator)
+    t1 = time.perf_counter()
+    translator_ms = int(round((t1 - t0) * 1000))
+
+    timing = TimingMs(
+        translator=translator_ms,
+        judges={},
+        total_judging=None,
+    )
+
+    tokens_usage = TokensUsage(translator=_to_token_usage(tr_usage), judges={}, total=None)
+
+    # If unsupported, return early (no votes/summary)
+    if translation.status != "ok":
+        policy = None
+        if include_policy:
+            policy = JudgePolicy(
+                judge_count=len(request.judges),
+                majority_threshold=(len(request.judges) // 2) + 1 if request.judges else 0,
+            )
+
+        errors = _collect_errors(translation, votes=None)
+
+        return Dsm2CliResponse(
+            request_id=request_id,
+            timestamp=timestamp,
+            input=request,
+            translation=translation,
+            policy=policy,
+            votes=None,
+            summary=None,
+            timing_ms=timing,
+            tokens_usage=tokens_usage,
+            errors=errors,
+        )
+
+    # ---- Judging ----
+    votes: List[Vote] = []
+    j0 = time.perf_counter()
+
+    for js in request.judges:
+        judge_role = js.role or "judge"
+        v0 = time.perf_counter()
+        j_usage = None
+        if hasattr(judge, "evaluate_with_usage"):
+            vote, j_usage = judge.evaluate_with_usage(judge_role, request.device, request.dsm, translation.cli, js)  # type: ignore[attr-defined]
+        else:
+            vote = judge.evaluate(judge_role, request.device, request.dsm, translation.cli, js)
+        v1 = time.perf_counter()
+
+        timing.judges[judge_role] = int(round((v1 - v0) * 1000))
+        if j_usage is not None:
+            tokens_usage.judges[judge_role] = _to_token_usage(j_usage)
+        votes.append(vote)
+
+    j1 = time.perf_counter()
+    timing.total_judging = int(round((j1 - j0) * 1000))
+
+    # Compute aggregated token usage
+    _parts = []
+    if tokens_usage.translator is not None:
+        _parts.append(tokens_usage.translator)
+    if tokens_usage.judges:
+        for _ju in tokens_usage.judges.values():
+            if _ju is not None:
+                _parts.append(_ju)
+    tokens_usage.total = _compute_tokens_total(_parts) if _parts else None
+    if not tokens_usage.judges:
+        tokens_usage.judges = None
+
+    # ---- Aggregate ----
+    summary = aggregate_votes(votes)
+
+    policy = None
+    if include_policy:
+        judge_count = len(request.judges)
+        policy = JudgePolicy(
+            judge_count=judge_count,
+            majority_threshold=(judge_count // 2) + 1 if judge_count else 0,
+        )
+
+    errors = _collect_errors(translation, votes=votes)
+
+    return Dsm2CliResponse(
+        request_id=request_id,
+        timestamp=timestamp,
+        input=request,
+        translation=translation,
+        policy=policy,
+        votes=votes,
+        summary=summary,
+        timing_ms=timing,
+        tokens_usage=tokens_usage,
+        errors=errors,
+    )

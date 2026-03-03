@@ -14,6 +14,8 @@ from .base import (
     LLMRequest,
     LLMResponseError,
     LLMTransportError,
+    LLMResult,
+    LLMTokenUsage,
 )
 from ..schemas import ModelSpec
 
@@ -95,6 +97,37 @@ def _parse_json_strict(text: str) -> Dict[str, Any]:
         raise LLMJsonParseError("Extracted JSON but not an object (expected dict).")
     except json.JSONDecodeError as e:
         raise LLMJsonParseError(f"Failed to parse extracted JSON object: {e}") from e
+
+
+
+
+def _parse_usage(resp: Dict[str, Any]) -> LLMTokenUsage | None:
+    """Extract token usage from an OpenAI-compatible response when available."""
+    u = resp.get("usage")
+    if not isinstance(u, dict):
+        return None
+
+    def _as_int(v: Any) -> int | None:
+        if isinstance(v, bool):
+            return None
+        if isinstance(v, int):
+            return v
+        if isinstance(v, float) and v.is_integer():
+            return int(v)
+        return None
+
+    prompt = _as_int(u.get("prompt_tokens")) or _as_int(u.get("input_tokens"))
+    completion = _as_int(u.get("completion_tokens")) or _as_int(u.get("output_tokens"))
+    total_raw = _as_int(u.get("total_tokens"))
+
+
+    # Normalize total_tokens: always prompt+completion when both are available.
+
+    total = (prompt + completion) if (prompt is not None and completion is not None) else total_raw
+    if prompt is None and completion is None and total is None:
+        return None
+
+    return LLMTokenUsage(prompt_tokens=prompt, completion_tokens=completion, total_tokens=total)
 
 
 @dataclass(frozen=True)
@@ -191,7 +224,7 @@ class OpenAICompatibleClient(LLMClient):
         with httpx.Client(timeout=timeout) as client:
             return client.post(url, headers=headers, json=payload)
 
-    def generate_json(self, req: LLMRequest, model_spec: ModelSpec) -> Dict[str, Any]:
+    def generate_json(self, req: LLMRequest, model_spec: ModelSpec) -> LLMResult:
         provider = (model_spec.provider or "").strip().lower()
         cfg = self._provider_config(provider)
 
@@ -277,4 +310,6 @@ class OpenAICompatibleClient(LLMClient):
         if not isinstance(content, str):
             raise LLMResponseError(f"Expected message.content as string, got: {type(content)}")
 
-        return _parse_json_strict(content)
+        data = _parse_json_strict(content)
+        usage = _parse_usage(resp)
+        return LLMResult(data=data, usage=usage)

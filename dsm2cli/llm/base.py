@@ -33,10 +33,29 @@ class LLMRequest:
     max_tokens: Optional[int] = None
 
 
+@dataclass(frozen=True)
+class LLMTokenUsage:
+    """Normalized token usage (when the provider returns it)."""
+    prompt_tokens: Optional[int] = None
+    completion_tokens: Optional[int] = None
+    total_tokens: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class LLMResult:
+    """Result of a single LLM call."""
+    data: Dict[str, Any]
+    usage: Optional[LLMTokenUsage] = None
+
+
 class LLMClient(Protocol):
     """
     Provider-agnostic client interface.
-    Implementations must return a Python dict parsed from model output JSON.
+
+    Implementations must return:
+    - `data`: a Python dict parsed from model output JSON.
+    - `usage`: optional token usage, when the provider returns it.
     """
-    def generate_json(self, req: LLMRequest, model_spec: ModelSpec) -> Dict[str, Any]:
+
+    def generate_json(self, req: LLMRequest, model_spec: ModelSpec) -> LLMResult:
         ...
