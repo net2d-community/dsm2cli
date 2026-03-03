@@ -21,13 +21,12 @@ function defaultApiBase() {
 }
 
 function setCatalogBadge(text, kind) {
-  const el = document.getElementById("catalogStatus");
+  const el = $("catalogStatus");
   el.textContent = text;
   el.className = "badge" + (kind ? ` badge-${kind}` : "");
 }
 
-function setRespBadge(text, kind) {
-  const el = document.getElementById("respStatus");
+function setBadge(el, text, kind) {
   el.textContent = text;
   el.className = "badge" + (kind ? ` badge-${kind}` : "");
 }
@@ -38,7 +37,7 @@ function toProfileFile(nameOrFile) {
 }
 
 function getApiBase() {
-  const v = document.getElementById("apiBase").value.trim();
+  const v = $("apiBase").value.trim();
   return v !== "" ? v : defaultApiBase();
 }
 
@@ -75,15 +74,149 @@ function fillSelect(selectEl, items, placeholder) {
   }
 }
 
+function fmt(n, digits=2) {
+  if (n === null || n === undefined) return "-";
+  if (typeof n === "number") return n.toFixed(digits);
+  return String(n);
+}
+
+function fmtInt(n) {
+  if (n === null || n === undefined) return "-";
+  return String(Math.trunc(Number(n)));
+}
+
+function getTemp(spec) {
+  const t = spec && spec.params ? spec.params.temperature : undefined;
+  return (t === undefined || t === null) ? "-" : String(t);
+}
+
+function safe(obj, path, dflt=null) {
+  try {
+    let cur = obj;
+    for (const k of path) cur = cur[k];
+    return (cur === undefined) ? dflt : cur;
+  } catch {
+    return dflt;
+  }
+}
+
+function computeOverallVerdict(resp) {
+  const s = resp && resp.summary;
+  if (!s) return "-";
+  const c = safe(s, ["correct", "count"], 0);
+  const ic = safe(s, ["incorrect", "count"], 0);
+  if (c > ic) return "correct";
+  if (ic > c) return "incorrect";
+  return "-";
+}
+
+function verdictKind(v) {
+  if (v === "correct") return "ok";
+  if (v === "incorrect") return "bad";
+  return "warn";
+}
+
+function renderSummary(resp) {
+  const st = safe(resp, ["translation", "status"], "-");
+  setBadge($("sumTranslationBadge"), `translation: ${st}`, st === "ok" ? "ok" : (st === "unsupported" ? "bad" : "warn"));
+  $("respMeta").textContent = resp.request_id ? `request_id: ${resp.request_id}` : "";
+
+  $("sumVerdict").textContent = computeOverallVerdict(resp);
+
+  const maj = safe(resp, ["policy", "majority_threshold"], null);
+  $("sumMajority").textContent = (maj === null) ? "-" : String(maj);
+
+  const totalTokens = safe(resp, ["tokens_usage", "total", "total_tokens"], null);
+  $("sumTokens").textContent = (totalTokens === null) ? "-" : String(totalTokens);
+
+  const trMs = safe(resp, ["timing_ms", "translator"], null);
+  const judMs = safe(resp, ["timing_ms", "total_judging"], null);
+  const totalMs = (trMs !== null && judMs !== null) ? (Number(trMs) + Number(judMs)) : null;
+  $("sumTimeMs").textContent = (totalMs === null) ? "-" : fmtInt(totalMs);
+
+  const totalTps = safe(resp, ["tokens_per_sec", "total"], null);
+  $("sumTps").textContent = (totalTps === null) ? "-" : fmt(totalTps, 2);
+
+  // Translator
+  const tr = safe(resp, ["input", "translator"], null);
+  $("trSumProvider").textContent = tr ? (tr.provider || "-") : "-";
+  $("trSumModel").textContent = tr ? (tr.model || "-") : "-";
+  $("trSumTemp").textContent = tr ? getTemp(tr) : "-";
+  $("trSumTokens").textContent = fmtInt(safe(resp, ["tokens_usage", "translator", "total_tokens"], null));
+  $("trSumTime").textContent = fmtInt(safe(resp, ["timing_ms", "translator"], null));
+  $("trSumTps").textContent = fmt(safe(resp, ["tokens_per_sec", "translator"], null), 2);
+
+  // Judges accordion
+  const wrap = $("judgesSummary");
+  wrap.innerHTML = "";
+
+  const judges = safe(resp, ["input", "judges"], []) || [];
+  const votes = resp.votes || [];
+
+  if (!judges.length) {
+    wrap.innerHTML = `<div class="small">Sem judges no request.</div>`;
+    return;
+  }
+
+  for (const j of judges) {
+    const role = j.role || "-";
+    const vote = votes.find(v => v.judge_role === role);
+    const v = vote ? vote.verdict : "-";
+    const kind = verdictKind(v);
+
+    const types = (vote && vote.incorrect_types) ? vote.incorrect_types : [];
+    const findings = (vote && vote.findings) ? vote.findings : [];
+
+    const tokens = safe(resp, ["tokens_usage", "judges", role, "total_tokens"], null);
+    const tms = safe(resp, ["timing_ms", "judges", role], null);
+    const tps = safe(resp, ["tokens_per_sec", "judges", role], null);
+
+    const typesText = (types && types.length) ? types.join(", ") : "-";
+
+    let findingsHtml = "<div class='small'>Sem findings.</div>";
+    if (findings && findings.length) {
+      const items = findings.map(f => `<li>${(f.details || f.type || "").toString()}</li>`).join("");
+      findingsHtml = `<ul class="mono">${items}</ul>`;
+    }
+
+    const d = document.createElement("details");
+    d.open = true;
+
+    d.innerHTML = `
+      <summary>
+        <span><b>${role}</b> <span class="badge badge-${kind}">${v}</span></span>
+        <span class="small nowrap">${j.provider || "-"} / ${j.model || "-"}</span>
+      </summary>
+
+      <div class="kvs" style="margin-top:8px;">
+        <div><span>temperature</span><code>${getTemp(j)}</code></div>
+        <div><span>error_types</span><code>${typesText}</code></div>
+        <div><span>tokens</span><code>${fmtInt(tokens)}</code></div>
+        <div><span>time ms</span><code>${fmtInt(tms)}</code></div>
+        <div><span>tokens/sec</span><code>${fmt(tps, 2)}</code></div>
+      </div>
+
+      <div class="line"></div>
+      <div>
+        <div class="mono"><b>Findings</b></div>
+        ${findingsHtml}
+      </div>
+    `;
+    wrap.appendChild(d);
+  }
+}
+
+// ------- existing UI logic (unchanged) -------
+
 async function refreshTranslatorDetails() {
   if (!state.translatorProfileFile) return;
   const prof = await fetchJson(getPath("llm_profiles", state.translatorProfileFile));
-  document.getElementById("trProvider").textContent = prof.provider || "-";
-  document.getElementById("trModel").textContent = prof.model || "-";
+  $("trProvider").textContent = prof.provider || "-";
+  $("trModel").textContent = prof.model || "-";
   const temp = (prof.params || {}).temperature;
-  document.getElementById("trTempDefault").textContent = (temp === undefined) ? "-" : String(temp);
+  $("trTempDefault").textContent = (temp === undefined) ? "-" : String(temp);
 
-  const inp = document.getElementById("translatorTempInput");
+  const inp = $("translatorTempInput");
   if (inp.value === "" || inp.value === null) {
     inp.value = (temp === undefined) ? "" : String(temp);
   }
@@ -91,27 +224,27 @@ async function refreshTranslatorDetails() {
 }
 
 async function refreshJudgeAddDetails() {
-  const f = document.getElementById("judgeAddProfileSelect").value;
+  const f = $("judgeAddProfileSelect").value;
   if (!f) return;
   const prof = await fetchJson(getPath("llm_profiles", f));
-  document.getElementById("jAddProvider").textContent = prof.provider || "-";
-  document.getElementById("jAddModel").textContent = prof.model || "-";
+  $("jAddProvider").textContent = prof.provider || "-";
+  $("jAddModel").textContent = prof.model || "-";
   const temp = (prof.params || {}).temperature;
-  document.getElementById("jAddTempDefault").textContent = (temp === undefined) ? "-" : String(temp);
+  $("jAddTempDefault").textContent = (temp === undefined) ? "-" : String(temp);
 
-  const inp = document.getElementById("judgeAddTempInput");
+  const inp = $("judgeAddTempInput");
   if (inp.value === "" || inp.value === null) {
     inp.value = (temp === undefined) ? "" : String(temp);
   }
 }
 
 function updateJudgeCountHint() {
-  document.getElementById("judgeCountHint").textContent = `${state.judges.length} / 5`;
-  document.getElementById("addJudgeBtn").disabled = state.judges.length >= 5;
+  $("judgeCountHint").textContent = `${state.judges.length} / 5`;
+  $("addJudgeBtn").disabled = state.judges.length >= 5;
 }
 
 async function renderJudgesList() {
-  const wrap = document.getElementById("judgesList");
+  const wrap = $("judgesList");
   wrap.innerHTML = "";
 
   updateJudgeCountHint();
@@ -160,7 +293,7 @@ async function renderJudgesList() {
     const lab1 = document.createElement("label");
     lab1.textContent = "Profile";
     const sel = document.createElement("select");
-    sel.innerHTML = document.getElementById("judgeAddProfileSelect").innerHTML;
+    sel.innerHTML = $("judgeAddProfileSelect").innerHTML;
     sel.value = item.profileFile;
     sel.onchange = async () => {
       item.profileFile = sel.value;
@@ -216,7 +349,7 @@ async function renderJudgesList() {
 }
 
 async function applyPipeline() {
-  const pf = document.getElementById("pipelineSelect").value;
+  const pf = $("pipelineSelect").value;
   if (!pf) return;
 
   const pipe = await fetchJson(getPath("pipelines", pf));
@@ -224,9 +357,9 @@ async function applyPipeline() {
   const jFile = toProfileFile(pipe.judge_profile);
   const n = Number(pipe.judges || 1);
 
-  document.getElementById("translatorProfileSelect").value = trFile;
+  $("translatorProfileSelect").value = trFile;
   state.translatorProfileFile = trFile;
-  document.getElementById("translatorTempInput").value = "";
+  $("translatorTempInput").value = "";
   await refreshTranslatorDetails();
 
   state.judges = [];
@@ -270,22 +403,22 @@ async function buildExecutionRequest() {
 async function buildAndRenderRequest() {
   try {
     const req = await buildExecutionRequest();
-    document.getElementById("requestJson").value = pretty(req);
-    document.getElementById("runBtn").disabled = req.judges.length < 1;
+    $("requestJson").value = pretty(req);
+    $("runBtn").disabled = req.judges.length < 1;
   } catch (e) {
-    document.getElementById("requestJson").value = pretty({ error: String(e) });
-    document.getElementById("runBtn").disabled = true;
+    $("requestJson").value = pretty({ error: String(e) });
+    $("runBtn").disabled = true;
   }
 }
 
 async function runOnce() {
-  setRespBadge("status: executando…", "warn");
-  document.getElementById("respMeta").textContent = "";
-  document.getElementById("responseJson").value = "{}";
+  $("responseJson").value = "{}";
+  setBadge($("sumTranslationBadge"), "translation: running…", "warn");
+  $("respMeta").textContent = "";
 
   try {
     const req = await buildExecutionRequest();
-    document.getElementById("requestJson").value = pretty(req);
+    $("requestJson").value = pretty(req);
 
     const apiBase = getApiBase();
     const r = await fetch(`${apiBase}/v1/translate`, {
@@ -295,21 +428,18 @@ async function runOnce() {
     });
     const data = await r.json();
 
-    const ok = (data.translation && data.translation.status === "ok");
-    const st = ok ? "ok" : ((data.translation && data.translation.status) ? data.translation.status : "unknown");
-    setRespBadge(`status: ${st}`, ok ? "ok" : "bad");
-
-    document.getElementById("respMeta").textContent = data.request_id ? `request_id: ${data.request_id}` : "";
-    document.getElementById("responseJson").value = pretty(data);
+    $("responseJson").value = pretty(data);
+    renderSummary(data);
   } catch (e) {
-    setRespBadge("status: erro", "bad");
-    document.getElementById("responseJson").value = pretty({ error: String(e) });
+    $("responseJson").value = pretty({ error: String(e) });
+    setBadge($("sumTranslationBadge"), "translation: error", "bad");
+    $("judgesSummary").innerHTML = `<div class="small">Erro: ${String(e)}</div>`;
   }
 }
 
 async function init() {
-  document.getElementById("apiBase").value = defaultApiBase();
-  document.getElementById("apiBase").addEventListener("change", () => {
+  $("apiBase").value = defaultApiBase();
+  $("apiBase").addEventListener("change", () => {
     localStorage.setItem("dsm2cli_api_base", getApiBase());
   });
 
@@ -318,11 +448,11 @@ async function init() {
     state.catalog = catalog;
     setCatalogBadge("catalog: ok", "ok");
 
-    fillSelect(document.getElementById("vendorSelect"), catalog.vendors || [], null);
-    fillSelect(document.getElementById("dsmSelect"), catalog.dsms || [], null);
-    fillSelect(document.getElementById("translatorProfileSelect"), catalog.llm_profiles || [], null);
-    fillSelect(document.getElementById("judgeAddProfileSelect"), catalog.llm_profiles || [], null);
-    fillSelect(document.getElementById("pipelineSelect"), catalog.pipelines || [], "(nenhum)");
+    fillSelect($("vendorSelect"), catalog.vendors || [], null);
+    fillSelect($("dsmSelect"), catalog.dsms || [], null);
+    fillSelect($("translatorProfileSelect"), catalog.llm_profiles || [], null);
+    fillSelect($("judgeAddProfileSelect"), catalog.llm_profiles || [], null);
+    fillSelect($("pipelineSelect"), catalog.pipelines || [], "(nenhum)");
 
     state.vendorFile = (catalog.vendors || [])[0] || null;
     state.dsmFile = (catalog.dsms || [])[0] || null;
@@ -333,10 +463,10 @@ async function init() {
 
     const jDefault = profs.includes("deepseek_chat.json") ? "deepseek_chat.json" : (profs[0] || null);
 
-    document.getElementById("vendorSelect").value = state.vendorFile || "";
-    document.getElementById("dsmSelect").value = state.dsmFile || "";
-    document.getElementById("translatorProfileSelect").value = state.translatorProfileFile || "";
-    document.getElementById("judgeAddProfileSelect").value = jDefault || "";
+    $("vendorSelect").value = state.vendorFile || "";
+    $("dsmSelect").value = state.dsmFile || "";
+    $("translatorProfileSelect").value = state.translatorProfileFile || "";
+    $("judgeAddProfileSelect").value = jDefault || "";
 
     if (jDefault) {
       const jp = await fetchJson(getPath("llm_profiles", jDefault));
@@ -346,44 +476,44 @@ async function init() {
 
     const pipes = catalog.pipelines || [];
     const pDefault = pipes.includes("baseline_1judge.json") ? "baseline_1judge.json" : (pipes[0] || "");
-    document.getElementById("pipelineSelect").value = pDefault;
+    $("pipelineSelect").value = pDefault;
 
-    document.getElementById("vendorSelect").addEventListener("change", async () => {
-      state.vendorFile = document.getElementById("vendorSelect").value;
+    $("vendorSelect").addEventListener("change", async () => {
+      state.vendorFile = $("vendorSelect").value;
       await buildAndRenderRequest();
     });
 
-    document.getElementById("dsmSelect").addEventListener("change", async () => {
-      state.dsmFile = document.getElementById("dsmSelect").value;
+    $("dsmSelect").addEventListener("change", async () => {
+      state.dsmFile = $("dsmSelect").value;
       await buildAndRenderRequest();
     });
 
-    document.getElementById("translatorProfileSelect").addEventListener("change", async () => {
-      state.translatorProfileFile = document.getElementById("translatorProfileSelect").value;
-      document.getElementById("translatorTempInput").value = "";
+    $("translatorProfileSelect").addEventListener("change", async () => {
+      state.translatorProfileFile = $("translatorProfileSelect").value;
+      $("translatorTempInput").value = "";
       await refreshTranslatorDetails();
       await buildAndRenderRequest();
     });
 
-    document.getElementById("translatorTempInput").addEventListener("input", async () => {
-      const v = document.getElementById("translatorTempInput").value;
+    $("translatorTempInput").addEventListener("input", async () => {
+      const v = $("translatorTempInput").value;
       state.translatorTemp = v === "" ? null : Number(v);
       await buildAndRenderRequest();
     });
 
-    document.getElementById("judgeAddProfileSelect").addEventListener("change", async () => {
-      document.getElementById("judgeAddTempInput").value = "";
+    $("judgeAddProfileSelect").addEventListener("change", async () => {
+      $("judgeAddTempInput").value = "";
       await refreshJudgeAddDetails();
     });
 
-    document.getElementById("addJudgeBtn").addEventListener("click", async () => {
+    $("addJudgeBtn").addEventListener("click", async () => {
       if (state.judges.length >= 5) return;
-      const f = document.getElementById("judgeAddProfileSelect").value;
+      const f = $("judgeAddProfileSelect").value;
       if (!f) return;
 
       const prof = await fetchJson(getPath("llm_profiles", f));
       const defT = (prof.params || {}).temperature;
-      const v = document.getElementById("judgeAddTempInput").value;
+      const v = $("judgeAddTempInput").value;
       const temp = v === "" ? ((defT===undefined) ? null : Number(defT)) : Number(v);
 
       state.judges.push({ profileFile: f, temp });
@@ -391,31 +521,32 @@ async function init() {
       await buildAndRenderRequest();
     });
 
-    document.getElementById("clearJudgesBtn").addEventListener("click", async () => {
+    $("clearJudgesBtn").addEventListener("click", async () => {
       state.judges = [];
       await renderJudgesList();
       await buildAndRenderRequest();
     });
 
-    document.getElementById("applyPipelineBtn").addEventListener("click", applyPipeline);
-    document.getElementById("buildBtn").addEventListener("click", buildAndRenderRequest);
-    document.getElementById("runBtn").addEventListener("click", runOnce);
+    $("applyPipelineBtn").addEventListener("click", applyPipeline);
+    $("buildBtn").addEventListener("click", buildAndRenderRequest);
+    $("runBtn").addEventListener("click", runOnce);
 
     await refreshTranslatorDetails();
     await refreshJudgeAddDetails();
     await renderJudgesList();
     await buildAndRenderRequest();
 
-    setRespBadge("status: pronto", "");
-    document.getElementById("responseJson").value = "{}";
+    setBadge($("sumTranslationBadge"), "translation: -", "warn");
+    $("respMeta").textContent = "";
+    $("judgesSummary").innerHTML = `<div class="small">Execute uma tradução para ver o resumo dos juízes.</div>`;
 
   } catch (e) {
     setCatalogBadge("catalog: erro", "bad");
-    document.getElementById("requestJson").value = pretty({
+    $("requestJson").value = pretty({
       error: String(e),
       hint: "Gere /examples/catalog.json rodando: python -m scripts.build_ui_catalog"
     });
-    document.getElementById("runBtn").disabled = true;
+    $("runBtn").disabled = true;
   }
 }
 

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>dsm2cli UI</title>
+    <style>
+      :root { --border: #ddd; --muted:#666; }
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; }
+      header { padding: 12px 16px; border-bottom: 1px solid var(--border); display:flex; gap:12px; align-items:center; }
+      header strong { font-size: 16px; }
+      header .pill { font-size: 12px; border:1px solid var(--border); border-radius:999px; padding:2px 8px; color:#333; }
+      main { display: grid; grid-template-columns: 380px 1fr; height: calc(100vh - 50px); }
+      aside { border-right: 1px solid var(--border); padding: 12px; overflow: auto; }
+      section { padding: 12px; overflow: auto; }
+      .card { border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 12px; }
+      .card h3 { margin: 0 0 8px; font-size: 14px; }
+      label { display: block; font-size: 12px; color: #444; margin: 8px 0 4px; }
+      select, input, button, textarea { width: 100%; padding: 8px; box-sizing: border-box; font-size: 14px; }
+      textarea { height: 280px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .row3 { display: grid; grid-template-columns: 1fr 1fr 88px; gap: 8px; align-items:end; }
+      .hint { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.35; }
+      .small { font-size: 12px; color: var(--muted); }
+      .kvs { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background:#fafafa; border:1px solid var(--border); border-radius:10px; padding:8px; }
+      .kvs div { display:flex; justify-content:space-between; gap:10px; }
+      .btn { cursor:pointer; }
+      .btn-primary { border:1px solid #222; background:#222; color:#fff; }
+      .btn-secondary { border:1px solid var(--border); background:#f7f7f7; color:#111; }
+      .btn-danger { border:1px solid #a33; background:#fff; color:#a33; }
+      .judge-item { border:1px solid var(--border); border-radius:12px; padding:8px; margin-top:8px; }
+      .judge-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+      .judge-head b { font-size: 13px; }
+      .badge { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid var(--border); }
+      .badge-ok { background:#eaffea; border-color:#9fdd9f; }
+      .badge-bad { background:#ffecec; border-color:#e3a0a0; }
+      .badge-warn { background:#fff6db; border-color:#e4cf85; }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    </style>
+  </head>
+
+  <body>
+    <header>
+      <strong>dsm2cli</strong>
+      <span class="pill">UI demo (presets via examples/)</span>
+      <span id="catalogStatus" class="badge">catalog: …</span>
+      <div style="margin-left:auto; display:flex; gap:8px; align-items:center;">
+        <span class="small">API base</span>
+        <input id="apiBase" style="width:260px;" placeholder="http://127.0.0.1:8000" />
+      </div>
+    </header>
+
+    <main>
+      <aside>
+        <div class="card">
+          <h3>Inputs</h3>
+
+          <label for="vendorSelect">Vendor (device)</label>
+          <select id="vendorSelect"></select>
+
+          <label for="dsmSelect">DSM / Use Case</label>
+          <select id="dsmSelect"></select>
+        </div>
+
+        <div class="card">
+          <h3>Translator</h3>
+
+          <label for="translatorProfileSelect">Translator profile</label>
+          <select id="translatorProfileSelect"></select>
+
+          <div class="kvs" id="translatorDetails">
+            <div><span>provider</span><code id="trProvider">-</code></div>
+            <div><span>model</span><code id="trModel">-</code></div>
+            <div><span>temperature</span><code id="trTempDefault">-</code></div>
+          </div>
+
+          <label for="translatorTempInput">Temperature (override)</label>
+          <input id="translatorTempInput" type="number" step="0.1" min="0" max="2" />
+          <div class="hint">Se você alterar aqui, o valor sobrescreve o preset no JSON final.</div>
+        </div>
+
+        <div class="card">
+          <h3>Judges</h3>
+
+          <div class="row3">
+            <div>
+              <label for="judgeAddProfileSelect">Judge profile</label>
+              <select id="judgeAddProfileSelect"></select>
+            </div>
+            <div>
+              <label for="judgeAddTempInput">Temp (override)</label>
+              <input id="judgeAddTempInput" type="number" step="0.1" min="0" max="2" />
+            </div>
+            <div>
+              <button class="btn btn-secondary" id="addJudgeBtn" type="button">Add</button>
+            </div>
+          </div>
+
+          <div class="kvs" id="judgeAddDetails" style="margin-top:8px;">
+            <div><span>provider</span><code id="jAddProvider">-</code></div>
+            <div><span>model</span><code id="jAddModel">-</code></div>
+            <div><span>temperature</span><code id="jAddTempDefault">-</code></div>
+          </div>
+
+          <div class="row" style="margin-top:8px;">
+            <button class="btn btn-secondary" id="clearJudgesBtn" type="button">Clear judges</button>
+            <div class="small" id="judgeCountHint" style="align-self:center; text-align:right;">0 / 5</div>
+          </div>
+
+          <div id="judgesList"></div>
+        </div>
+
+        <div class="card">
+          <h3>Pipelines (atalho)</h3>
+
+          <label for="pipelineSelect">Pipeline preset</label>
+          <select id="pipelineSelect"></select>
+
+          <button class="btn btn-secondary" id="applyPipelineBtn" type="button" style="margin-top:8px;">Apply pipeline</button>
+
+          <div class="hint">
+            Aplica translator_profile + judge_profile + judges (N). Depois você pode ajustar manualmente (override natural).
+          </div>
+        </div>
+
+        <div class="card">
+          <button class="btn btn-secondary" id="buildBtn" type="button">Build Execution Request</button>
+          <button class="btn btn-primary" id="runBtn" type="button" style="margin-top:8px;">Run (POST /v1/translate)</button>
+          <div class="hint">A UI sempre envia um JSON completo para a API.</div>
+        </div>
+      </aside>
+
+      <section>
+        <div class="card">
+          <h3>Execution Request (JSON)</h3>
+          <textarea id="requestJson" spellcheck="false">{}</textarea>
+          <div class="hint">Este é o JSON final que vai para <code>/v1/translate</code>.</div>
+        </div>
+
+        <div class="card">
+          <h3>Response</h3>
+          <div class="row" style="margin-bottom:8px;">
+            <div class="badge" id="respStatus">status: …</div>
+            <div class="small" id="respMeta" style="text-align:right;"></div>
+          </div>
+          <textarea id="responseJson" spellcheck="false">{}</textarea>
+          <div class="hint">Retorno completo (translation + votes + summary + timing_ms).</div>
+        </div>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
