@@ -54,6 +54,7 @@ pytest>=8.0.0
 
 ---
 
+
 # Configuração (.env)
 
 Crie um arquivo `.env` na raiz do projeto.
