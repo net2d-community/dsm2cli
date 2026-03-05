@@ -37,6 +37,32 @@ Os selos considerados por este trabalho são:
 
 # Informações básicas
 
+## Estrutura básica do repositório
+
+```
+.
+├── apps                # Diretório com os arquivos de entrada da ferramenta
+│     ├── api           # Diretório com as definições referentes à API
+│     └── ui            # Diretório com os arquivos da versão Web
+├── Dockerfile          # Arquivo de montagem da versão em Docker
+├── dsm2cli             # Diretório base das funções da ferramenta
+│     ├── judge         # Diretório com os arquivos referentes aos juízes LLMs
+│     ├── llm           # Diretório com os arquivos referentes aos conectores das LLMs
+│     ├── prompts       # Diretório com os arquivos referentes aos prompts das LLMs
+│     └── translator    # Diretório com os arquivos referentes aos tradutores
+├── examples            # Diretório com os arquivos exemplo
+│     ├── dsms          # Diretório com os DSMs exemplo
+│     ├── llm_profiles  # Diretório com os arquivos de perfis de LLMs de exemplo
+│     ├── payloads      # Diretório com os arquivos de exemplos de payload
+│     ├── pipelines     # Diretório com os arquivos de exemplos de pipeline
+│     ├── requests      # Diretório com os arquivos de requisições exemplo
+│     └── vendors       # Diretório com os arquivos de perfis fabricantes de exemplo
+├── README.md           # O presente README.md
+├── requirements.txt    # Arquivo com as definições de dependências Python do projeto
+├── scripts             # Diretório do catálogo de scripts
+└── tests               # Diretório com as unidades de teste
+```
+
 ## Configuração (.env)
 
 Crie um arquivo `.env` na raiz do projeto.
@@ -207,7 +233,7 @@ pytest -q
 
 # Experimentos
 
-## 1) Stub (offline)
+### 1) Stub (offline)
 
 Executa um DSM usando implementações stub (sem chamar LLMs):
 
@@ -215,7 +241,7 @@ Executa um DSM usando implementações stub (sem chamar LLMs):
 python -m scripts.run_stub_example examples/dsms/uc1_access.json
 ```
 
-## 2) LLM via script (Execution Request completo)
+### 2) LLM via script (Execution Request completo)
 
 Recomendado: use arquivos em `examples/requests/`.
 
@@ -231,7 +257,7 @@ Exemplo (Juniper UC3, baseline):
 python -m scripts.run_llm_example examples/requests/juniper_uc3_baseline.json
 ```
 
-## 3) Parametrizando via CLI (sobrescreve o request)
+### 3) Parametrizando via CLI (sobrescreve o request)
 
 Você pode sobrescrever provider/model/temperaturas por flags (isso substitui o que estiver no JSON):
 
@@ -245,7 +271,7 @@ Ajustar temperaturas:
 python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --translator-temperature 0.7   --judge-temperature 0.0
 ```
 
-## 4) Presets de LLM (profiles) e pipelines
+### 4) Presets de LLM (profiles) e pipelines
 
 Para facilitar experimentos sem editar múltiplos arquivos em `examples/requests/`, o `run_llm_example.py` suporta:
 
@@ -353,6 +379,7 @@ Exemplo com `curl`:
 curl -sS -X POST "http://127.0.0.1:8000/v1/translate"   -H "Content-Type: application/json"   --data @examples/requests/cisco_uc1_baseline.json | jq
 ```
 
+> [!NOTE]
 > Observação: `--pipeline` / `--translator-profile` / `--judge-profile` são recursos do **script CLI**.
 > Na API, os modelos e juízes devem estar explícitos no JSON enviado (Execution Request).
 
@@ -395,6 +422,7 @@ Serviços e portas:
 - Swagger da API: `http://127.0.0.1:8000/docs`
 - Healthcheck: `http://127.0.0.1:8000/healthz`
 
+> [!NOTE]
 > A UI (porta 8080) chama a API (porta 8000).  
 > Certifique-se de que o arquivo `.env` está presente na raiz do projeto, pois o serviço da API lê as chaves dos providers por ele.
 
