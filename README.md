@@ -1,61 +1,69 @@
-# dsm2cli
+# dsm2cli: DSM → CLI translator com avaliação semântica estrita via múltiplos juízes LLM.
+[![Licença](https://img.shields.io/badge/License-GNU%20GPL-blue)](https://opensource.org/licenses/GNU)
 
-DSM → CLI translator com avaliação semântica estrita via múltiplos juízes LLM.
+### Objetivo:
+Este repositório tem como objetivo (...)
 
----
-
-# Instalação (dev)
-
-```bash
-git clone https://gitlab.com/net2d-community/dsm2cli.git
-cd dsm2cli/
-
-python3 -m venv env_dsm2cli
-source env_dsm2cli/bin/activate
-
-pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-Opcional (para rodar testes):
-
-```bash
-pytest -q
-```
+### Resumo do Artigo:
+(...)
 
 ---
 
-# Dependências (requirements*)
+# Estrutura do README.md
 
-Neste repositório, as dependências de **core + API + testes** foram consolidadas em um único `requirements.txt` para simplificar.
+Este README.md está organizado nas seguintes seções:
 
-## requirements.txt (core + api + dev)
+1.  **Título, Objetivo e Resumo:** Título do projeto, objetivo do artefato e resumo do artigo.
+2.  **Estrutura do README.md:** A presente estrutura.
+3.  **Selos considerados:** Lista dos Selos a serem considerados no processo de avaliação.
+4.  **Informações básicas:** Descrição dos componentes e requisitos mínimos para a execução do experimento.
+5.  **Dependências:** Informação sobre as dependências necessárias.
+6.  **Preocupações com segurança:** Lista das considerações e preocupações com a segurança.
+7.  **Instalação:** Relação de opções para a realização do experimento, bem como as instruções individuais de cada opção.
+8.  **Teste mínimo:** Instruções para a execução das simulações.
+9.  **Experimentos:** Informações de replicação das reivindicações.
+10. **Ambiente de teste:** Ambientes que foram usados em testes.
+11. **Licença:** Informações sobre a licença do projeto.
 
-```txt
-# Core validation
-pydantic>=2.6.0
+# Selos Considerados
 
-# HTTP client (para chamadas futuras a LLM providers)
-httpx>=0.27.0
-
-# Environment variables (.env support)
-python-dotenv>=1.0.1
-
-# Optional (recommended for type hints & tooling)
-typing-extensions>=4.9.0
-
-# API
-fastapi>=0.110.0
-uvicorn>=0.27.0
-
-# Dev/test dependencies (keep it small)
-pytest>=8.0.0
-```
+Os selos considerados por este trabalho são:
+- Artefatos Disponíveis (SeloD)
+- Artefatos Funcionais (SeloF)
+- Artefatos Sustentáveis (SeloS)
+- Experimentos Reprodutíveis (SeloR)
 
 ---
 
+# Informações básicas
 
-# Configuração (.env)
+## Estrutura básica do repositório
+
+```
+.
+├── apps                # Diretório com os arquivos de entrada da ferramenta
+│     ├── api           # Diretório com as definições referentes à API
+│     └── ui            # Diretório com os arquivos da versão Web
+├── Dockerfile          # Arquivo de montagem da versão em Docker
+├── dsm2cli             # Diretório base das funções da ferramenta
+│     ├── judge         # Diretório com os arquivos referentes aos juízes LLMs
+│     ├── llm           # Diretório com os arquivos referentes aos conectores das LLMs
+│     ├── prompts       # Diretório com os arquivos referentes aos prompts das LLMs
+│     └── translator    # Diretório com os arquivos referentes aos tradutores
+├── examples            # Diretório com os arquivos exemplo
+│     ├── dsms          # Diretório com os DSMs exemplo
+│     ├── llm_profiles  # Diretório com os arquivos de perfis de LLMs de exemplo
+│     ├── payloads      # Diretório com os arquivos de exemplos de payload
+│     ├── pipelines     # Diretório com os arquivos de exemplos de pipeline
+│     ├── requests      # Diretório com os arquivos de requisições exemplo
+│     └── vendors       # Diretório com os arquivos de perfis fabricantes de exemplo
+├── README.md           # O presente README.md
+├── requirements.txt    # Arquivo com as definições de dependências Python do projeto
+├── scripts             # Diretório do catálogo de scripts
+└── tests               # Diretório com as unidades de teste
+```
+
+## Configuração (.env)
 
 Crie um arquivo `.env` na raiz do projeto.
 
@@ -78,6 +86,9 @@ GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 XAI_API_KEY=**************
 XAI_BASE_URL=https://api.x.ai/v1
 ```
+
+> [!IMPORTANT]  
+> Não são fornecidas chaves de API neste projeto. É necessário inserir chaves de API válidas e com disponibilidade de tokens para a execução dos experimentos.
 
 ## Timeout (opcional)
 
@@ -102,7 +113,7 @@ DSM2CLI_CORS_ORIGINS=http://127.0.0.1:8080,http://localhost:8080
 
 ---
 
-# Logs (ativados por padrão)
+## Logs (ativados por padrão)
 
 Logs são salvos automaticamente em:
 
@@ -143,10 +154,6 @@ logs/
       manifest.json
 ```
 
----
-
-# Modos de Execução
-
 ## Estrutura de exemplos
 
 O diretório `examples/` é organizado para evidenciar a “plugabilidade” do dsm2cli:
@@ -160,7 +167,73 @@ O diretório `examples/` é organizado para evidenciar a “plugabilidade” do 
 > Observação: o core do dsm2cli trata `interface.name` (e demais identificadores) como **string opaca**.  
 > Em uso real, a integridade desses valores é responsabilidade da Fonte de Verdade (NSoT) e do inventário.
 
-## 1) Stub (offline)
+---
+
+# Dependências
+
+Neste repositório, as dependências de **core + API + testes** foram consolidadas em um único `requirements.txt` para simplificar.
+
+## requirements.txt (core + api + dev)
+
+```txt
+# Core validation
+pydantic>=2.6.0
+
+# HTTP client (para chamadas futuras a LLM providers)
+httpx>=0.27.0
+
+# Environment variables (.env support)
+python-dotenv>=1.0.1
+
+# Optional (recommended for type hints & tooling)
+typing-extensions>=4.9.0
+
+# API
+fastapi>=0.110.0
+uvicorn>=0.27.0
+
+# Dev/test dependencies (keep it small)
+pytest>=8.0.0
+```
+
+---
+
+# Preocupações com segurança
+
+Não há elementos que levantem preocupações com segurança no presente repositório.
+
+---
+
+# Instalação
+
+```bash
+git clone https://gitlab.com/net2d-community/dsm2cli.git
+cd dsm2cli/
+
+python3 -m venv env_dsm2cli
+source env_dsm2cli/bin/activate
+
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+Opcional (para rodar testes):
+
+```bash
+pytest -q
+```
+
+---
+
+# Teste mínimo
+
+(...)
+
+---
+
+# Experimentos
+
+### 1) Stub (offline)
 
 Executa um DSM usando implementações stub (sem chamar LLMs):
 
@@ -168,7 +241,7 @@ Executa um DSM usando implementações stub (sem chamar LLMs):
 python -m scripts.run_stub_example examples/dsms/uc1_access.json
 ```
 
-## 2) LLM via script (Execution Request completo)
+### 2) LLM via script (Execution Request completo)
 
 Recomendado: use arquivos em `examples/requests/`.
 
@@ -184,7 +257,7 @@ Exemplo (Juniper UC3, baseline):
 python -m scripts.run_llm_example examples/requests/juniper_uc3_baseline.json
 ```
 
-## 3) Parametrizando via CLI (sobrescreve o request)
+### 3) Parametrizando via CLI (sobrescreve o request)
 
 Você pode sobrescrever provider/model/temperaturas por flags (isso substitui o que estiver no JSON):
 
@@ -198,7 +271,7 @@ Ajustar temperaturas:
 python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --translator-temperature 0.7   --judge-temperature 0.0
 ```
 
-## 4) Presets de LLM (profiles) e pipelines
+### 4) Presets de LLM (profiles) e pipelines
 
 Para facilitar experimentos sem editar múltiplos arquivos em `examples/requests/`, o `run_llm_example.py` suporta:
 
@@ -306,10 +379,9 @@ Exemplo com `curl`:
 curl -sS -X POST "http://127.0.0.1:8000/v1/translate"   -H "Content-Type: application/json"   --data @examples/requests/cisco_uc1_baseline.json | jq
 ```
 
+> [!NOTE]
 > Observação: `--pipeline` / `--translator-profile` / `--judge-profile` são recursos do **script CLI**.
 > Na API, os modelos e juízes devem estar explícitos no JSON enviado (Execution Request).
-
----
 
 # Docker (build + run)
 
@@ -350,6 +422,7 @@ Serviços e portas:
 - Swagger da API: `http://127.0.0.1:8000/docs`
 - Healthcheck: `http://127.0.0.1:8000/healthz`
 
+> [!NOTE]
 > A UI (porta 8080) chama a API (porta 8000).  
 > Certifique-se de que o arquivo `.env` está presente na raiz do projeto, pois o serviço da API lê as chaves dos providers por ele.
 
@@ -408,10 +481,14 @@ python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --
 
 ---
 
-# Observações
+# Ambiente de teste
+Para referência, a instalação e os experimentos foram executados em ambiente com as seguintes características:
 
-- Julgamento semântico estrito (sem assumir estado prévio).
-- Responses API-ready via `model_dump(mode="json")`.
-- Erros estruturados (`translation.error` e `vote.error`) e consolidados em `response.errors`.
-- Logs determinísticos com fingerprint SHA256 do request.
-- Batch referencia execuções individuais já salvas em `logs/runs/`.
+***Hardware:*** Processador: AMD Ryzen 5 5500X, Memória RAM: 16GB DDR4, Armazenamento SSD.
+***Software (Pincipal):*** Sistema Operacional: Tbuntu 24.04 LTS, Python 3.11 e módulo VENV e Docker Engine 29.2
+
+---
+
+# LICENSE
+
+Este projeto está licenciado sob a Licença GNU General Public License v3.0 - veja o arquivo [LICENSE](LICENSE) para mais detalhes.
