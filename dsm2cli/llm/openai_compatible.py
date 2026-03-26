@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
@@ -160,6 +161,19 @@ class OpenAICompatibleClient(LLMClient):
         timeout_s: float = 120.0,
         user_agent: str = "dsm2cli/0.1",
     ) -> None:
+        retry_max_attempts = _get_env("DSM2CLI_LLM_RETRY_MAX_ATTEMPTS", "3")
+        retry_backoff_s = _get_env("DSM2CLI_LLM_RETRY_BACKOFF_S", "2.0")
+
+        try:
+            self._retry_max_attempts = max(1, int(retry_max_attempts))
+        except ValueError:
+            self._retry_max_attempts = 3
+
+        try:
+            self._retry_backoff_s = float(retry_backoff_s or "2.0")
+        except ValueError:
+            self._retry_backoff_s = 2.0
+
         # Allow override via env (handy for local dev)
         timeout_env = _get_env("DSM2CLI_LLM_TIMEOUT_S")
         if timeout_env:
@@ -224,6 +238,37 @@ class OpenAICompatibleClient(LLMClient):
         with httpx.Client(timeout=timeout) as client:
             return client.post(url, headers=headers, json=payload)
 
+    def _post_with_retry(self, url: str, headers: Dict[str, str], payload: Dict[str, Any]) -> httpx.Response:
+        last_exc: Exception | None = None
+
+        for attempt in range(1, self._retry_max_attempts + 1):
+            try:
+                response = self._post(url, headers, payload)
+            except httpx.ReadTimeout as e:
+                last_exc = e
+                if attempt >= self._retry_max_attempts:
+                    raise LLMTransportError(f"HTTP request read timed out: {e}") from e
+                time.sleep(self._retry_backoff_s * attempt)
+                continue
+            except httpx.RequestError as e:
+                last_exc = e
+                if attempt >= self._retry_max_attempts:
+                    raise LLMTransportError(f"HTTP request failed: {e}") from e
+                time.sleep(self._retry_backoff_s * attempt)
+                continue
+
+            if response.status_code != 429 or attempt >= self._retry_max_attempts:
+                return response
+
+            retry_after = response.headers.get("retry-after")
+            try:
+                sleep_s = float(retry_after) if retry_after is not None else (self._retry_backoff_s * attempt)
+            except ValueError:
+                sleep_s = self._retry_backoff_s * attempt
+            time.sleep(max(0.0, sleep_s))
+
+        raise LLMTransportError(f"HTTP request failed after retries: {last_exc}")
+
     def generate_json(self, req: LLMRequest, model_spec: ModelSpec) -> LLMResult:
         provider = (model_spec.provider or "").strip().lower()
         cfg = self._provider_config(provider)
@@ -267,13 +312,7 @@ class OpenAICompatibleClient(LLMClient):
             "User-Agent": self._user_agent,
         }
 
-        try:
-            r = self._post(url, headers, payload)
-
-        except httpx.ReadTimeout as e:
-            raise LLMTransportError(f"HTTP request read timed out: {e}") from e
-        except httpx.RequestError as e:
-            raise LLMTransportError(f"HTTP request failed: {e}") from e
+        r = self._post_with_retry(url, headers, payload)
 
         # Some providers may not support response_format/json-mode.
         # If we get a 4xx mentioning response_format, retry once without it.
@@ -282,12 +321,7 @@ class OpenAICompatibleClient(LLMClient):
             if "response_format" in body and "response_format" in payload:
                 payload2 = dict(payload)
                 payload2.pop("response_format", None)
-                try:
-                    r = self._post(url, headers, payload2)
-                except httpx.ReadTimeout as e:
-                    raise LLMTransportError(f"HTTP request read timed out: {e}") from e
-                except httpx.RequestError as e:
-                    raise LLMTransportError(f"HTTP request failed: {e}") from e
+                r = self._post_with_retry(url, headers, payload2)
 
         if r.status_code < 200 or r.status_code >= 300:
             body = r.text.strip()

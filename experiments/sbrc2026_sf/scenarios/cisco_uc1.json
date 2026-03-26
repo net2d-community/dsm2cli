@@ -1,0 +1,17 @@
+{
+  "device": {
+    "manufacturer": "Cisco",
+    "model": "2960G-48TC-L",
+    "platform": "IOS 15.2(1)E2",
+    "name": "sw-cisco-01"
+  },
+  "dsm": {
+    "interface": {
+      "name": "GigabitEthernet1/0/2",
+      "description": "host-access experimento",
+      "mode": "access",
+      "enabled": true,
+      "untagged_vlan": { "vid": 20, "name": "experimento" }
+    }
+  }
+}

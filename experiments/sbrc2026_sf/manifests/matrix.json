@@ -1,0 +1,19 @@
+{
+  "api_url": "http://localhost:8000/v1/translate",
+  "timeout_seconds": 900,
+  "repetitions": 1,
+  "profiles": [
+    "p1_openai_3judges.json",
+    "p2_deepseek_3judges.json",
+    "p3_gemini_3judges.json",
+    "p4_xai_3judges.json"
+  ],
+  "scenarios": [
+    "cisco_uc1.json",
+    "cisco_uc2.json",
+    "cisco_uc3.json",
+    "huawei_uc1.json",
+    "huawei_uc2.json",
+    "huawei_uc3.json"
+  ]
+}

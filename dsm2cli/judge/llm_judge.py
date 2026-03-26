@@ -165,7 +165,7 @@ class LLMJudge:
         vote, _usage = self.evaluate_with_usage(judge_role, device, dsm, cli, model_spec)
         return vote
 
-    def _structural_failure(judge_role: str, details: str, *, error: Optional[ErrorInfo] = None) -> Vote:
+    def _structural_failure(self, judge_role: str, details: str, *, error: Optional[ErrorInfo] = None) -> Vote:
         return Vote(
             judge_role=judge_role,
             verdict="incorrect",
