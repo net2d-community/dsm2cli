@@ -1,7 +1,7 @@
 {
   "api_url": "http://localhost:8000/v1/translate",
   "timeout_seconds": 900,
-  "repetitions": 1,
+  "repetitions": 3,
   "profiles": [
     "p1_openai_3judges.json",
     "p2_deepseek_3judges.json",
