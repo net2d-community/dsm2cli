@@ -1,0 +1,15 @@
+{
+  "scenario": "cisco_uc1",
+  "profile": "p4_xai_3judges",
+  "repetition": 3,
+  "api_url": "http://localhost:8000/v1/translate",
+  "started_at": "2026-03-26T11:46:02.782019+00:00",
+  "timeout_seconds": 900,
+  "max_attempts": 3,
+  "sleep_between_seconds": 5.0,
+  "retry_backoff_seconds": 15.0,
+  "finished_at": "2026-03-26T11:46:51.694938+00:00",
+  "duration_seconds": 48.913,
+  "http_status": 200,
+  "attempt": 1
+}

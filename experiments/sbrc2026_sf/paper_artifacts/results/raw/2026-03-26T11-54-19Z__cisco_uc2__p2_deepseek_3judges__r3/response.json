@@ -1,0 +1,354 @@
+{
+  "request_id": "3707a623-8cb4-4f79-818b-29d7a7c4e9f0",
+  "timestamp": "2026-03-26T11:54:19.444880Z",
+  "input": {
+    "device": {
+      "manufacturer": "Cisco",
+      "model": "2960G-48TC-L",
+      "platform": "IOS 15.2(1)E2",
+      "name": "sw-cisco-01"
+    },
+    "dsm": {
+      "interface": {
+        "name": "GigabitEthernet1/0/1",
+        "description": "lab-ger trunk",
+        "mode": "tagged",
+        "enabled": true,
+        "tagged_vlans": [
+          {
+            "vid": 20,
+            "name": "experimento"
+          },
+          {
+            "vid": 99,
+            "name": "laboratorio"
+          }
+        ],
+        "untagged_vlan": {
+          "vid": 10,
+          "name": "gerencia"
+        }
+      }
+    },
+    "translator": {
+      "role": "translator",
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "version": null,
+      "params": {
+        "temperature": 0.2
+      }
+    },
+    "judges": [
+      {
+        "role": "judge_openai",
+        "provider": "openai",
+        "model": "gpt-5",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      },
+      {
+        "role": "judge_gemini",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      },
+      {
+        "role": "judge_xai",
+        "provider": "xai",
+        "model": "grok-3",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      }
+    ]
+  },
+  "translation": {
+    "status": "ok",
+    "cli": [
+      "vlan 10",
+      "name gerencia",
+      "vlan 20",
+      "name experimento",
+      "vlan 99",
+      "name laboratorio",
+      "interface GigabitEthernet1/0/1",
+      "description lab-ger trunk",
+      "switchport mode trunk",
+      "switchport trunk native vlan 10",
+      "switchport trunk allowed vlan 20,99",
+      "no shutdown"
+    ],
+    "artifacts": null,
+    "timing_ms": null,
+    "error": null
+  },
+  "policy": {
+    "semantic_strict": true,
+    "no_defaults_no_prior_state": true,
+    "judge_count": 3,
+    "majority_threshold": 2,
+    "error_types": [
+      "omission",
+      "divergence",
+      "structural"
+    ]
+  },
+  "votes": [
+    {
+      "judge_role": "judge_openai",
+      "verdict": "correct",
+      "incorrect_types": null,
+      "evidence_map": [
+        {
+          "dsm_path": "interface.name",
+          "expected": "GigabitEthernet1/0/1",
+          "cli_line": 7
+        },
+        {
+          "dsm_path": "interface.description",
+          "expected": "lab-ger trunk",
+          "cli_line": 8
+        },
+        {
+          "dsm_path": "interface.mode",
+          "expected": "tagged",
+          "cli_line": 9
+        },
+        {
+          "dsm_path": "interface.enabled",
+          "expected": true,
+          "cli_line": 12
+        },
+        {
+          "dsm_path": "interface.tagged_vlans[0].vid",
+          "expected": 20,
+          "cli_line": 11
+        },
+        {
+          "dsm_path": "interface.tagged_vlans[0].name",
+          "expected": "experimento",
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.tagged_vlans[1].vid",
+          "expected": 99,
+          "cli_line": 11
+        },
+        {
+          "dsm_path": "interface.tagged_vlans[1].name",
+          "expected": "laboratorio",
+          "cli_line": 6
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.vid",
+          "expected": 10,
+          "cli_line": 10
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.name",
+          "expected": "gerencia",
+          "cli_line": 2
+        }
+      ],
+      "findings": null,
+      "error": null
+    },
+    {
+      "judge_role": "judge_gemini",
+      "verdict": "correct",
+      "incorrect_types": null,
+      "evidence_map": [
+        {
+          "dsm_path": "interface.description",
+          "expected": "lab-ger trunk",
+          "cli_line": 8
+        },
+        {
+          "dsm_path": "interface.enabled",
+          "expected": true,
+          "cli_line": 12
+        },
+        {
+          "dsm_path": "interface.mode",
+          "expected": "tagged",
+          "cli_line": 9
+        },
+        {
+          "dsm_path": "interface.name",
+          "expected": "GigabitEthernet1/0/1",
+          "cli_line": 7
+        },
+        {
+          "dsm_path": "interface.tagged_vlans[0].name",
+          "expected": "experimento",
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.tagged_vlans[0].vid",
+          "expected": 20,
+          "cli_line": 11
+        },
+        {
+          "dsm_path": "interface.tagged_vlans[1].name",
+          "expected": "laboratorio",
+          "cli_line": 6
+        },
+        {
+          "dsm_path": "interface.tagged_vlans[1].vid",
+          "expected": 99,
+          "cli_line": 11
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.name",
+          "expected": "gerencia",
+          "cli_line": 2
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.vid",
+          "expected": 10,
+          "cli_line": 10
+        }
+      ],
+      "findings": null,
+      "error": null
+    },
+    {
+      "judge_role": "judge_xai",
+      "verdict": "correct",
+      "incorrect_types": null,
+      "evidence_map": [
+        {
+          "dsm_path": "interface.description",
+          "expected": "lab-ger trunk",
+          "cli_line": 8
+        },
+        {
+          "dsm_path": "interface.enabled",
+          "expected": true,
+          "cli_line": 12
+        },
+        {
+          "dsm_path": "interface.mode",
+          "expected": "tagged",
+          "cli_line": 9
+        },
+        {
+          "dsm_path": "interface.name",
+          "expected": "GigabitEthernet1/0/1",
+          "cli_line": 7
+        },
+        {
+          "dsm_path": "interface.tagged_vlans[0].name",
+          "expected": "experimento",
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.tagged_vlans[0].vid",
+          "expected": 20,
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.tagged_vlans[1].name",
+          "expected": "laboratorio",
+          "cli_line": 6
+        },
+        {
+          "dsm_path": "interface.tagged_vlans[1].vid",
+          "expected": 99,
+          "cli_line": 5
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.name",
+          "expected": "gerencia",
+          "cli_line": 2
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.vid",
+          "expected": 10,
+          "cli_line": 1
+        }
+      ],
+      "findings": null,
+      "error": null
+    }
+  ],
+  "summary": {
+    "correct": {
+      "count": 3,
+      "pct": 100.0
+    },
+    "incorrect": {
+      "count": 0,
+      "pct": 0.0
+    },
+    "incorrect_types": {
+      "omission": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      },
+      "divergence": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      },
+      "structural": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      }
+    }
+  },
+  "timing_ms": {
+    "translator": 5210,
+    "judges": {
+      "judge_openai": 101211,
+      "judge_gemini": 7683,
+      "judge_xai": 4061
+    },
+    "total_judging": 112956
+  },
+  "tokens_usage": {
+    "translator": {
+      "prompt_tokens": 1352,
+      "completion_tokens": 102,
+      "total_tokens": 1454
+    },
+    "judges": {
+      "judge_openai": {
+        "prompt_tokens": 1401,
+        "completion_tokens": 4085,
+        "total_tokens": 5486
+      },
+      "judge_gemini": {
+        "prompt_tokens": 1530,
+        "completion_tokens": 458,
+        "total_tokens": 1988
+      },
+      "judge_xai": {
+        "prompt_tokens": 1389,
+        "completion_tokens": 372,
+        "total_tokens": 1761
+      }
+    },
+    "total": {
+      "prompt_tokens": 5672,
+      "completion_tokens": 5017,
+      "total_tokens": 10689
+    }
+  },
+  "tokens_per_sec": {
+    "translator": 279.07869481765835,
+    "judges": {
+      "judge_openai": 54.203594470956716,
+      "judge_gemini": 258.75309124040086,
+      "judge_xai": 433.63703521300175
+    },
+    "total": 90.45749200277577
+  },
+  "errors": null
+}

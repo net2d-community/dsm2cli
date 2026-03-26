@@ -1,0 +1,5 @@
+Perfil,Casos corretos,Casos julgados,Média de votos,Latência média (s),Tokens médios tradutor,Tokens médios totais,Tokens/s médios total
+P1 (OpenAI),18/18,18/18,2.944,68.770,3628.1,8675.2,145.407
+P2 (DeepSeek),12/18,18/18,1.944,55.740,1395.9,8249.1,178.746
+P3 (Gemini),18/18,18/18,3.000,51.957,1467.4,8124.9,170.075
+P4 (XAI),12/18,18/18,2.111,53.218,1298.5,8068.1,172.513

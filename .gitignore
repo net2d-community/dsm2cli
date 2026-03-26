@@ -29,3 +29,8 @@ logs/
 # SBRC 2026 experiment artifacts
 experiments/sbrc2026_sf/outputs/raw/
 experiments/sbrc2026_sf/notebooks/.ipynb_checkpoints/
+
+# SBRC 2026 paper snapshot
+experiments/sbrc2026_sf/archive/
+!experiments/sbrc2026_sf/paper_artifacts/
+!experiments/sbrc2026_sf/paper_artifacts/**

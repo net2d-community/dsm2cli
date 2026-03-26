@@ -1,0 +1,284 @@
+{
+  "request_id": "176e03d1-4c15-4dfb-84a4-845299f5b346",
+  "timestamp": "2026-03-26T12:18:04.224719Z",
+  "input": {
+    "device": {
+      "manufacturer": "Huawei",
+      "model": "S5735-L48T4X-A1",
+      "platform": "VRP 8 YunShan V600R024C00SPC500",
+      "name": "sw-huawei-01"
+    },
+    "dsm": {
+      "interface": {
+        "name": "GigabitEthernet0/0/2",
+        "description": "host-access experimento",
+        "mode": "access",
+        "enabled": true,
+        "untagged_vlan": {
+          "vid": 20,
+          "name": "experimento"
+        }
+      }
+    },
+    "translator": {
+      "role": "translator",
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "version": null,
+      "params": {
+        "temperature": 0.2
+      }
+    },
+    "judges": [
+      {
+        "role": "judge_openai",
+        "provider": "openai",
+        "model": "gpt-5",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      },
+      {
+        "role": "judge_gemini",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      },
+      {
+        "role": "judge_xai",
+        "provider": "xai",
+        "model": "grok-3",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      }
+    ]
+  },
+  "translation": {
+    "status": "ok",
+    "cli": [
+      "vlan 20",
+      "description experimento",
+      "interface GigabitEthernet0/0/2",
+      "description host-access experimento",
+      "port link-type access",
+      "port default vlan 20"
+    ],
+    "artifacts": null,
+    "timing_ms": null,
+    "error": null
+  },
+  "policy": {
+    "semantic_strict": true,
+    "no_defaults_no_prior_state": true,
+    "judge_count": 3,
+    "majority_threshold": 2,
+    "error_types": [
+      "omission",
+      "divergence",
+      "structural"
+    ]
+  },
+  "votes": [
+    {
+      "judge_role": "judge_openai",
+      "verdict": "incorrect",
+      "incorrect_types": [
+        "omission"
+      ],
+      "evidence_map": [
+        {
+          "dsm_path": "interface.name",
+          "expected": "GigabitEthernet0/0/2",
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.description",
+          "expected": "host-access experimento",
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.mode",
+          "expected": "access",
+          "cli_line": 5
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.vid",
+          "expected": 20,
+          "cli_line": 6
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.name",
+          "expected": "experimento",
+          "cli_line": 2
+        }
+      ],
+      "findings": [
+        {
+          "type": "omission",
+          "dsm_path": "interface.enabled",
+          "details": "No explicit command present to ensure the interface is administratively enabled."
+        }
+      ],
+      "error": null
+    },
+    {
+      "judge_role": "judge_gemini",
+      "verdict": "incorrect",
+      "incorrect_types": [
+        "omission"
+      ],
+      "evidence_map": [
+        {
+          "dsm_path": "interface.name",
+          "expected": "GigabitEthernet0/0/2",
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.description",
+          "expected": "host-access experimento",
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.mode",
+          "expected": "access",
+          "cli_line": 5
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.name",
+          "expected": "experimento",
+          "cli_line": 2
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.vid",
+          "expected": 20,
+          "cli_line": 6
+        }
+      ],
+      "findings": [
+        {
+          "type": "omission",
+          "dsm_path": "interface.enabled",
+          "details": "The DSM requires the interface to be enabled, but the CLI does not explicitly guarantee this state (e.g., with an 'undo shutdown' command). Vendor defaults cannot be assumed."
+        }
+      ],
+      "error": null
+    },
+    {
+      "judge_role": "judge_xai",
+      "verdict": "correct",
+      "incorrect_types": null,
+      "evidence_map": [
+        {
+          "dsm_path": "interface.description",
+          "expected": "host-access experimento",
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.enabled",
+          "expected": true,
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.mode",
+          "expected": "access",
+          "cli_line": 5
+        },
+        {
+          "dsm_path": "interface.name",
+          "expected": "GigabitEthernet0/0/2",
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.name",
+          "expected": "experimento",
+          "cli_line": 2
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.vid",
+          "expected": 20,
+          "cli_line": 1
+        }
+      ],
+      "findings": null,
+      "error": null
+    }
+  ],
+  "summary": {
+    "correct": {
+      "count": 1,
+      "pct": 33.3333
+    },
+    "incorrect": {
+      "count": 2,
+      "pct": 66.6667
+    },
+    "incorrect_types": {
+      "omission": {
+        "count": 2,
+        "pct_among_incorrect": 100.0
+      },
+      "divergence": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      },
+      "structural": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      }
+    }
+  },
+  "timing_ms": {
+    "translator": 4075,
+    "judges": {
+      "judge_openai": 20611,
+      "judge_gemini": 9621,
+      "judge_xai": 2368
+    },
+    "total_judging": 32600
+  },
+  "tokens_usage": {
+    "translator": {
+      "prompt_tokens": 1313,
+      "completion_tokens": 67,
+      "total_tokens": 1380
+    },
+    "judges": {
+      "judge_openai": {
+        "prompt_tokens": 1320,
+        "completion_tokens": 1771,
+        "total_tokens": 3091
+      },
+      "judge_gemini": {
+        "prompt_tokens": 1434,
+        "completion_tokens": 340,
+        "total_tokens": 1774
+      },
+      "judge_xai": {
+        "prompt_tokens": 1310,
+        "completion_tokens": 134,
+        "total_tokens": 1444
+      }
+    },
+    "total": {
+      "prompt_tokens": 5377,
+      "completion_tokens": 2312,
+      "total_tokens": 7689
+    }
+  },
+  "tokens_per_sec": {
+    "translator": 338.6503067484662,
+    "judges": {
+      "judge_openai": 149.96846344185144,
+      "judge_gemini": 184.3883172227419,
+      "judge_xai": 609.7972972972973
+    },
+    "total": 209.65235173824132
+  },
+  "errors": null
+}

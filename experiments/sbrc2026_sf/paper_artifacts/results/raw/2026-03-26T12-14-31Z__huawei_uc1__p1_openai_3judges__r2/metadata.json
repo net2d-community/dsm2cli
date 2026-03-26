@@ -1,0 +1,15 @@
+{
+  "scenario": "huawei_uc1",
+  "profile": "p1_openai_3judges",
+  "repetition": 2,
+  "api_url": "http://localhost:8000/v1/translate",
+  "started_at": "2026-03-26T12:14:31.208078+00:00",
+  "timeout_seconds": 900,
+  "max_attempts": 3,
+  "sleep_between_seconds": 5.0,
+  "retry_backoff_seconds": 15.0,
+  "finished_at": "2026-03-26T12:15:17.424476+00:00",
+  "duration_seconds": 46.216,
+  "http_status": 200,
+  "attempt": 1
+}

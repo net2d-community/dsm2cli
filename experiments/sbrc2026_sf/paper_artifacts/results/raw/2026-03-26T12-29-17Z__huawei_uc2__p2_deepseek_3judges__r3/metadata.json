@@ -1,0 +1,15 @@
+{
+  "scenario": "huawei_uc2",
+  "profile": "p2_deepseek_3judges",
+  "repetition": 3,
+  "api_url": "http://localhost:8000/v1/translate",
+  "started_at": "2026-03-26T12:29:17.828781+00:00",
+  "timeout_seconds": 900,
+  "max_attempts": 3,
+  "sleep_between_seconds": 5.0,
+  "retry_backoff_seconds": 15.0,
+  "finished_at": "2026-03-26T12:30:20.521464+00:00",
+  "duration_seconds": 62.693,
+  "http_status": 200,
+  "attempt": 1
+}

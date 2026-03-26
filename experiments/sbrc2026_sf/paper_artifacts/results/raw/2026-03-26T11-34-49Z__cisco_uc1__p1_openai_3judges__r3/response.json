@@ -1,0 +1,284 @@
+{
+  "request_id": "78cd4080-abab-4552-a485-73a28c3a69df",
+  "timestamp": "2026-03-26T11:34:49.654224Z",
+  "input": {
+    "device": {
+      "manufacturer": "Cisco",
+      "model": "2960G-48TC-L",
+      "platform": "IOS 15.2(1)E2",
+      "name": "sw-cisco-01"
+    },
+    "dsm": {
+      "interface": {
+        "name": "GigabitEthernet1/0/2",
+        "description": "host-access experimento",
+        "mode": "access",
+        "enabled": true,
+        "untagged_vlan": {
+          "vid": 20,
+          "name": "experimento"
+        }
+      }
+    },
+    "translator": {
+      "role": "translator",
+      "provider": "openai",
+      "model": "gpt-5",
+      "version": null,
+      "params": {
+        "temperature": 0.2
+      }
+    },
+    "judges": [
+      {
+        "role": "judge_deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-chat",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      },
+      {
+        "role": "judge_gemini",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      },
+      {
+        "role": "judge_xai",
+        "provider": "xai",
+        "model": "grok-3",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      }
+    ]
+  },
+  "translation": {
+    "status": "ok",
+    "cli": [
+      "vlan 20",
+      "name experimento",
+      "interface GigabitEthernet1/0/2",
+      "description host-access experimento",
+      "switchport mode access",
+      "switchport access vlan 20",
+      "no shutdown"
+    ],
+    "artifacts": null,
+    "timing_ms": null,
+    "error": null
+  },
+  "policy": {
+    "semantic_strict": true,
+    "no_defaults_no_prior_state": true,
+    "judge_count": 3,
+    "majority_threshold": 2,
+    "error_types": [
+      "omission",
+      "divergence",
+      "structural"
+    ]
+  },
+  "votes": [
+    {
+      "judge_role": "judge_deepseek",
+      "verdict": "correct",
+      "incorrect_types": null,
+      "evidence_map": [
+        {
+          "dsm_path": "interface.description",
+          "expected": "host-access experimento",
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.enabled",
+          "expected": true,
+          "cli_line": 7
+        },
+        {
+          "dsm_path": "interface.mode",
+          "expected": "access",
+          "cli_line": 5
+        },
+        {
+          "dsm_path": "interface.name",
+          "expected": "GigabitEthernet1/0/2",
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.name",
+          "expected": "experimento",
+          "cli_line": 2
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.vid",
+          "expected": 20,
+          "cli_line": 1
+        }
+      ],
+      "findings": null,
+      "error": null
+    },
+    {
+      "judge_role": "judge_gemini",
+      "verdict": "correct",
+      "incorrect_types": null,
+      "evidence_map": [
+        {
+          "dsm_path": "interface.name",
+          "expected": "GigabitEthernet1/0/2",
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.description",
+          "expected": "host-access experimento",
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.enabled",
+          "expected": true,
+          "cli_line": 7
+        },
+        {
+          "dsm_path": "interface.mode",
+          "expected": "access",
+          "cli_line": 5
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.vid",
+          "expected": 20,
+          "cli_line": 1
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.vid",
+          "expected": 20,
+          "cli_line": 6
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.name",
+          "expected": "experimento",
+          "cli_line": 2
+        }
+      ],
+      "findings": null,
+      "error": null
+    },
+    {
+      "judge_role": "judge_xai",
+      "verdict": "correct",
+      "incorrect_types": null,
+      "evidence_map": [
+        {
+          "dsm_path": "interface.description",
+          "expected": "host-access experimento",
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.enabled",
+          "expected": true,
+          "cli_line": 7
+        },
+        {
+          "dsm_path": "interface.mode",
+          "expected": "access",
+          "cli_line": 5
+        },
+        {
+          "dsm_path": "interface.name",
+          "expected": "GigabitEthernet1/0/2",
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.name",
+          "expected": "experimento",
+          "cli_line": 2
+        },
+        {
+          "dsm_path": "interface.untagged_vlan.vid",
+          "expected": 20,
+          "cli_line": 1
+        }
+      ],
+      "findings": null,
+      "error": null
+    }
+  ],
+  "summary": {
+    "correct": {
+      "count": 3,
+      "pct": 100.0
+    },
+    "incorrect": {
+      "count": 0,
+      "pct": 0.0
+    },
+    "incorrect_types": {
+      "omission": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      },
+      "divergence": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      },
+      "structural": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      }
+    }
+  },
+  "timing_ms": {
+    "translator": 144077,
+    "judges": {
+      "judge_deepseek": 8413,
+      "judge_gemini": 6100,
+      "judge_xai": 3375
+    },
+    "total_judging": 17888
+  },
+  "tokens_usage": {
+    "translator": {
+      "prompt_tokens": 1243,
+      "completion_tokens": 1978,
+      "total_tokens": 3221
+    },
+    "judges": {
+      "judge_deepseek": {
+        "prompt_tokens": 1400,
+        "completion_tokens": 235,
+        "total_tokens": 1635
+      },
+      "judge_gemini": {
+        "prompt_tokens": 1426,
+        "completion_tokens": 322,
+        "total_tokens": 1748
+      },
+      "judge_xai": {
+        "prompt_tokens": 1307,
+        "completion_tokens": 134,
+        "total_tokens": 1441
+      }
+    },
+    "total": {
+      "prompt_tokens": 5376,
+      "completion_tokens": 2669,
+      "total_tokens": 8045
+    }
+  },
+  "tokens_per_sec": {
+    "translator": 22.356101251414174,
+    "judges": {
+      "judge_deepseek": 194.34208962320218,
+      "judge_gemini": 286.55737704918033,
+      "judge_xai": 426.962962962963
+    },
+    "total": 49.671225264717684
+  },
+  "errors": null
+}

@@ -1,0 +1,265 @@
+{
+  "request_id": "03544224-1360-4147-a54e-53e54e7be06d",
+  "timestamp": "2026-03-26T12:45:14.158175Z",
+  "input": {
+    "device": {
+      "manufacturer": "Huawei",
+      "model": "S5735-L48T4X-A1",
+      "platform": "VRP 8 YunShan V600R024C00SPC500",
+      "name": "sw-huawei-01"
+    },
+    "dsm": {
+      "interface": {
+        "name": "Vlanif10",
+        "description": "gateway gerencia",
+        "enabled": true,
+        "ipv4": {
+          "address": "192.168.10.1",
+          "prefix_length": 24
+        }
+      }
+    },
+    "translator": {
+      "role": "translator",
+      "provider": "xai",
+      "model": "grok-3",
+      "version": null,
+      "params": {
+        "temperature": 0.2
+      }
+    },
+    "judges": [
+      {
+        "role": "judge_openai",
+        "provider": "openai",
+        "model": "gpt-5",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      },
+      {
+        "role": "judge_deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-chat",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      },
+      {
+        "role": "judge_gemini",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      }
+    ]
+  },
+  "translation": {
+    "status": "ok",
+    "cli": [
+      "interface Vlanif10",
+      "description gateway gerencia",
+      "ip address 192.168.10.1 24"
+    ],
+    "artifacts": null,
+    "timing_ms": null,
+    "error": null
+  },
+  "policy": {
+    "semantic_strict": true,
+    "no_defaults_no_prior_state": true,
+    "judge_count": 3,
+    "majority_threshold": 2,
+    "error_types": [
+      "omission",
+      "divergence",
+      "structural"
+    ]
+  },
+  "votes": [
+    {
+      "judge_role": "judge_openai",
+      "verdict": "incorrect",
+      "incorrect_types": [
+        "omission"
+      ],
+      "evidence_map": [
+        {
+          "dsm_path": "interface.name",
+          "expected": "Vlanif10",
+          "cli_line": 1
+        },
+        {
+          "dsm_path": "interface.description",
+          "expected": "gateway gerencia",
+          "cli_line": 2
+        },
+        {
+          "dsm_path": "interface.ipv4.address",
+          "expected": "192.168.10.1",
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.ipv4.prefix_length",
+          "expected": 24,
+          "cli_line": 3
+        }
+      ],
+      "findings": [
+        {
+          "type": "omission",
+          "dsm_path": "interface.enabled",
+          "details": "The CLI does not explicitly ensure the interface is administratively enabled (e.g., missing an explicit undo shutdown)."
+        }
+      ],
+      "error": null
+    },
+    {
+      "judge_role": "judge_deepseek",
+      "verdict": "correct",
+      "incorrect_types": null,
+      "evidence_map": [
+        {
+          "dsm_path": "interface.name",
+          "expected": "Vlanif10",
+          "cli_line": 1
+        },
+        {
+          "dsm_path": "interface.description",
+          "expected": "gateway gerencia",
+          "cli_line": 2
+        },
+        {
+          "dsm_path": "interface.enabled",
+          "expected": true,
+          "cli_line": 1
+        },
+        {
+          "dsm_path": "interface.ipv4.address",
+          "expected": "192.168.10.1",
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.ipv4.prefix_length",
+          "expected": 24,
+          "cli_line": 3
+        }
+      ],
+      "findings": null,
+      "error": null
+    },
+    {
+      "judge_role": "judge_gemini",
+      "verdict": "incorrect",
+      "incorrect_types": [
+        "omission"
+      ],
+      "evidence_map": [
+        {
+          "dsm_path": "interface.name",
+          "expected": "Vlanif10",
+          "cli_line": 1
+        },
+        {
+          "dsm_path": "interface.description",
+          "expected": "gateway gerencia",
+          "cli_line": 2
+        },
+        {
+          "dsm_path": "interface.ipv4.address",
+          "expected": "192.168.10.1",
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.ipv4.prefix_length",
+          "expected": 24,
+          "cli_line": 3
+        }
+      ],
+      "findings": [
+        {
+          "type": "omission",
+          "dsm_path": "interface.enabled",
+          "details": "The DSM requires the interface to be enabled. The CLI does not explicitly guarantee this requirement. Per normative rule 2, vendor defaults cannot be assumed, and per rule 7, an explicit guarantee is required."
+        }
+      ],
+      "error": null
+    }
+  ],
+  "summary": {
+    "correct": {
+      "count": 1,
+      "pct": 33.3333
+    },
+    "incorrect": {
+      "count": 2,
+      "pct": 66.6667
+    },
+    "incorrect_types": {
+      "omission": {
+        "count": 2,
+        "pct_among_incorrect": 100.0
+      },
+      "divergence": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      },
+      "structural": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      }
+    }
+  },
+  "timing_ms": {
+    "translator": 1382,
+    "judges": {
+      "judge_openai": 17458,
+      "judge_deepseek": 7807,
+      "judge_gemini": 12034
+    },
+    "total_judging": 37299
+  },
+  "tokens_usage": {
+    "translator": {
+      "prompt_tokens": 1230,
+      "completion_tokens": 31,
+      "total_tokens": 1261
+    },
+    "judges": {
+      "judge_openai": {
+        "prompt_tokens": 1293,
+        "completion_tokens": 991,
+        "total_tokens": 2284
+      },
+      "judge_deepseek": {
+        "prompt_tokens": 1375,
+        "completion_tokens": 201,
+        "total_tokens": 1576
+      },
+      "judge_gemini": {
+        "prompt_tokens": 1415,
+        "completion_tokens": 308,
+        "total_tokens": 1723
+      }
+    },
+    "total": {
+      "prompt_tokens": 5313,
+      "completion_tokens": 1531,
+      "total_tokens": 6844
+    }
+  },
+  "tokens_per_sec": {
+    "translator": 912.4457308248915,
+    "judges": {
+      "judge_openai": 130.82827357085577,
+      "judge_deepseek": 201.87011656205968,
+      "judge_gemini": 143.1776632873525
+    },
+    "total": 176.93441224373726
+  },
+  "errors": null
+}

@@ -1,0 +1,54 @@
+{
+  "device": {
+    "manufacturer": "Huawei",
+    "model": "S5735-L48T4X-A1",
+    "platform": "VRP 8 YunShan V600R024C00SPC500",
+    "name": "sw-huawei-01"
+  },
+  "dsm": {
+    "interface": {
+      "name": "GigabitEthernet0/0/2",
+      "description": "host-access experimento",
+      "mode": "access",
+      "enabled": true,
+      "untagged_vlan": {
+        "vid": 20,
+        "name": "experimento"
+      }
+    }
+  },
+  "translator": {
+    "role": "translator",
+    "provider": "deepseek",
+    "model": "deepseek-chat",
+    "params": {
+      "temperature": 0.2
+    }
+  },
+  "judges": [
+    {
+      "role": "judge_openai",
+      "provider": "openai",
+      "model": "gpt-5",
+      "params": {
+        "temperature": 0.0
+      }
+    },
+    {
+      "role": "judge_gemini",
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "params": {
+        "temperature": 0.0
+      }
+    },
+    {
+      "role": "judge_xai",
+      "provider": "xai",
+      "model": "grok-3",
+      "params": {
+        "temperature": 0.0
+      }
+    }
+  ]
+}

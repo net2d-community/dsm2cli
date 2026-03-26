@@ -1,0 +1,261 @@
+{
+  "request_id": "b3d2b3e0-ac60-4737-bd37-3648fd8181cd",
+  "timestamp": "2026-03-26T12:39:11.641215Z",
+  "input": {
+    "device": {
+      "manufacturer": "Huawei",
+      "model": "S5735-L48T4X-A1",
+      "platform": "VRP 8 YunShan V600R024C00SPC500",
+      "name": "sw-huawei-01"
+    },
+    "dsm": {
+      "interface": {
+        "name": "Vlanif10",
+        "description": "gateway gerencia",
+        "enabled": true,
+        "ipv4": {
+          "address": "192.168.10.1",
+          "prefix_length": 24
+        }
+      }
+    },
+    "translator": {
+      "role": "translator",
+      "provider": "openai",
+      "model": "gpt-5",
+      "version": null,
+      "params": {
+        "temperature": 0.2
+      }
+    },
+    "judges": [
+      {
+        "role": "judge_deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-chat",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      },
+      {
+        "role": "judge_gemini",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      },
+      {
+        "role": "judge_xai",
+        "provider": "xai",
+        "model": "grok-3",
+        "version": null,
+        "params": {
+          "temperature": 0.0
+        }
+      }
+    ]
+  },
+  "translation": {
+    "status": "ok",
+    "cli": [
+      "vlan batch 10",
+      "interface Vlanif 10",
+      "description gateway gerencia",
+      "ip address 192.168.10.1 255.255.255.0",
+      "undo shutdown"
+    ],
+    "artifacts": null,
+    "timing_ms": null,
+    "error": null
+  },
+  "policy": {
+    "semantic_strict": true,
+    "no_defaults_no_prior_state": true,
+    "judge_count": 3,
+    "majority_threshold": 2,
+    "error_types": [
+      "omission",
+      "divergence",
+      "structural"
+    ]
+  },
+  "votes": [
+    {
+      "judge_role": "judge_deepseek",
+      "verdict": "correct",
+      "incorrect_types": null,
+      "evidence_map": [
+        {
+          "dsm_path": "interface.name",
+          "expected": "Vlanif10",
+          "cli_line": 2
+        },
+        {
+          "dsm_path": "interface.description",
+          "expected": "gateway gerencia",
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.enabled",
+          "expected": true,
+          "cli_line": 5
+        },
+        {
+          "dsm_path": "interface.ipv4.address",
+          "expected": "192.168.10.1",
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.ipv4.prefix_length",
+          "expected": 24,
+          "cli_line": 4
+        }
+      ],
+      "findings": null,
+      "error": null
+    },
+    {
+      "judge_role": "judge_gemini",
+      "verdict": "correct",
+      "incorrect_types": null,
+      "evidence_map": [
+        {
+          "dsm_path": "interface.name",
+          "expected": "Vlanif10",
+          "cli_line": 2
+        },
+        {
+          "dsm_path": "interface.description",
+          "expected": "gateway gerencia",
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.enabled",
+          "expected": true,
+          "cli_line": 5
+        },
+        {
+          "dsm_path": "interface.ipv4.address",
+          "expected": "192.168.10.1",
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.ipv4.prefix_length",
+          "expected": 24,
+          "cli_line": 4
+        }
+      ],
+      "findings": null,
+      "error": null
+    },
+    {
+      "judge_role": "judge_xai",
+      "verdict": "correct",
+      "incorrect_types": null,
+      "evidence_map": [
+        {
+          "dsm_path": "interface.name",
+          "expected": "Vlanif10",
+          "cli_line": 2
+        },
+        {
+          "dsm_path": "interface.description",
+          "expected": "gateway gerencia",
+          "cli_line": 3
+        },
+        {
+          "dsm_path": "interface.ipv4.address",
+          "expected": "192.168.10.1",
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.ipv4.prefix_length",
+          "expected": 24,
+          "cli_line": 4
+        },
+        {
+          "dsm_path": "interface.enabled",
+          "expected": true,
+          "cli_line": 5
+        }
+      ],
+      "findings": null,
+      "error": null
+    }
+  ],
+  "summary": {
+    "correct": {
+      "count": 3,
+      "pct": 100.0
+    },
+    "incorrect": {
+      "count": 0,
+      "pct": 0.0
+    },
+    "incorrect_types": {
+      "omission": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      },
+      "divergence": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      },
+      "structural": {
+        "count": 0,
+        "pct_among_incorrect": 0.0
+      }
+    }
+  },
+  "timing_ms": {
+    "translator": 37117,
+    "judges": {
+      "judge_deepseek": 8135,
+      "judge_gemini": 4443,
+      "judge_xai": 1704
+    },
+    "total_judging": 14283
+  },
+  "tokens_usage": {
+    "translator": {
+      "prompt_tokens": 1243,
+      "completion_tokens": 2681,
+      "total_tokens": 3924
+    },
+    "judges": {
+      "judge_deepseek": {
+        "prompt_tokens": 1395,
+        "completion_tokens": 201,
+        "total_tokens": 1596
+      },
+      "judge_gemini": {
+        "prompt_tokens": 1441,
+        "completion_tokens": 241,
+        "total_tokens": 1682
+      },
+      "judge_xai": {
+        "prompt_tokens": 1305,
+        "completion_tokens": 114,
+        "total_tokens": 1419
+      }
+    },
+    "total": {
+      "prompt_tokens": 5384,
+      "completion_tokens": 3237,
+      "total_tokens": 8621
+    }
+  },
+  "tokens_per_sec": {
+    "translator": 105.71975105746694,
+    "judges": {
+      "judge_deepseek": 196.18930547019053,
+      "judge_gemini": 378.573036236777,
+      "judge_xai": 832.7464788732394
+    },
+    "total": 167.72373540856032
+  },
+  "errors": null
+}
