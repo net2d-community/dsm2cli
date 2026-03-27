@@ -202,7 +202,7 @@ Assim, a ferramenta não apenas gera CLI, mas também retorna elementos úteis p
 
 A interface web oferece uma forma mais guiada de montar e executar pipelines de tradução e avaliação.
 
-**[Inserir aqui um screenshot da tela principal da UI]**
+![Tela principal da interface web do dsm2cli](docs/assets/ui-main.png)
 
 Fluxo básico de uso:
 
@@ -211,8 +211,6 @@ Fluxo básico de uso:
 3. **executar e inspecionar o resultado** retornado pela ferramenta.
 
 A UI é especialmente útil para demonstração da ferramenta, exploração interativa dos cenários e inspeção dos artefatos produzidos.
-
-> Caso desejado, um guia visual mais detalhado pode ser disponibilizado em documentação complementar, para manter este README objetivo.
 
 ## Execução local via Python
 
