@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   dsm2cli-api:
     build:

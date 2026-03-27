@@ -1,207 +1,259 @@
-# SBRC 2026 – Experimento do Salão de Ferramentas
+# dsm2cli
 
-Este diretório reúne os insumos, scripts e artefatos usados para executar, consolidar e documentar o experimento apresentado no artigo do **dsm2cli** submetido ao **Salão de Ferramentas do SBRC 2026**.
+**Artefato associado ao artigo:**  
+**dsm2cli: Tradução de Intenções Estruturadas (DSM) para CLI Multivendor com Validação Semântica Estrita e Telemetria**
 
-> Este README é **complementar** ao README principal do repositório.  
-> Use o `README.md` da raiz para instalação da ferramenta, configuração do ambiente e subida da API/UI com Docker Compose.  
-> Use este documento para **reproduzir a rodada experimental do artigo**.
+Este artefato disponibiliza a ferramenta `dsm2cli`, projetada para traduzir intenções estruturadas de rede em CLI específica de fabricante com apoio de LLMs, realizar validação semântica estrita por juízes independentes e produzir artefatos observáveis de rastreabilidade e telemetria. O repositório inclui a Web API, a interface web, exemplos de requisições, scripts auxiliares e um diretório complementar para reprodução dos experimentos reportados no artigo.
 
----
+# Estrutura do README.md
 
-## Objetivo
+Este README está organizado da seguinte forma:
 
-O experimento avalia diferentes **perfis de pipeline** para tradução de intenções estruturadas (DSM) em CLI, mantendo um mesmo contrato de entrada e saída e coletando, para cada execução:
+- **Selos Considerados:** informa quais selos estão sendo pleiteados.
+- **Informações básicas:** apresenta o repositório, a organização do artefato e o ambiente de execução.
+- **Dependências:** descreve software, versões, credenciais e recursos externos necessários.
+- **Preocupações com segurança:** apresenta cuidados de segurança e o uso de credenciais temporárias.
+- **Instalação:** explica como obter e preparar o artefato.
+- **Teste mínimo:** apresenta um passo a passo curto para observar funcionalidades reais da ferramenta.
+- **Experimentos:** descreve como reproduzir as principais reivindicações do artigo.
+- **LICENSE:** informa a licença do artefato.
 
-- status da tradução;
-- CLI gerada;
-- votos individuais dos juízes;
-- veredito agregado;
-- telemetria, como latência e uso de tokens.
+# Selos Considerados
 
-A execução é feita por meio da **API `/v1/translate`**, exercitando a ferramenta de forma próxima ao seu uso real.
+Os selos considerados para avaliação deste artefato são:
 
----
+- **Disponível**
+- **Funcional**
+- **Sustentável**
+- **Reprodutível**
 
-## Visão geral da matriz experimental
+# Informações básicas
 
-A configuração padrão deste diretório utiliza:
+## Repositório oficial
 
-- **4 perfis de pipeline**
-- **6 cenários**
-- **3 repetições por combinação**
+- **Repositório oficial:** `https://github.com/net2d-community/dsm2cli`
+- **README complementar dos experimentos:** `experiments/sbrc2026_sf/README.md`
 
-Isso resulta em:
+## Objetivo do artefato
 
-- **72 execuções totais** (`4 × 6 × 3`)
+O `dsm2cli` recebe uma requisição estruturada contendo:
 
-Como cada execução usa:
+- o dispositivo-alvo;
+- a intenção estruturada de rede (DSM);
+- um modelo tradutor;
+- um ou mais modelos juízes.
 
-- **1 tradutor**
-- **3 juízes**
+A partir disso, a ferramenta produz:
 
-a rodada padrão aciona, ao todo:
+- a CLI gerada;
+- os votos individuais dos juízes;
+- um veredito agregado;
+- evidências de rastreabilidade entre DSM e CLI;
+- telemetria de execução, como latência e uso de tokens.
 
-- **288 chamadas de modelo** (`72 × 4`)
+A ferramenta pode ser utilizada por diferentes interfaces preservando o mesmo contrato lógico de entrada e saída:
 
-> Esse número é importante para estimar tempo total, custo de API e possíveis limites de uso dos providers.
+- **Web API**
+- **Interface Web**
+- **Execução local via Python**
+- **Modo offline/stub para inspeção do contrato**
 
----
-
-## Estrutura do diretório
+## Estrutura principal do repositório
 
 ```text
-experiments/sbrc2026_sf/
-├── README.md                    # Este documento
-├── manifests/                   # Manifestos declarativos da matriz experimental
-├── profiles/                    # Perfis P1..P4 (1 tradutor + 3 juízes)
-├── scenarios/                   # Cenários experimentais
-├── scripts/                     # Runner e scripts de consolidação
-├── outputs/                     # Área viva de trabalho (gerada nas execuções)
-│   ├── raw/                     # Requests/responses e artefatos brutos
-│   └── aggregated/              # Resultados consolidados e tabelas
-├── archive/                     # Backups e rodadas antigas, quando necessário
-└── paper_artifacts/             # Snapshot estável dos artefatos usados no artigo
+.
+├── apps/
+│   ├── api/                    # Web API (FastAPI)
+│   └── ui/                     # Interface web
+├── docs/                       # Documentação complementar
+├── dsm2cli/                    # Núcleo da ferramenta
+├── examples/
+│   ├── dsms/                   # DSMs de exemplo
+│   ├── payloads/               # Exemplos auxiliares de payload
+│   ├── requests/               # Execution Requests completos
+│   └── vendors/                # Perfis de dispositivos/fabricantes
+├── experiments/
+│   └── sbrc2026_sf/            # Reprodução do experimento do artigo
+├── scripts/                    # Scripts auxiliares e exemplos
+├── tests/                      # Testes automatizados
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── LICENSE
+└── README.md
 ```
 
-### Sobre `outputs/` e `paper_artifacts/`
+## Ambiente de execução
 
-- `outputs/` é a **área viva de trabalho**, usada nas novas rodadas.
-- `paper_artifacts/` é o **snapshot estável** dos artefatos efetivamente associados ao artigo.
+As validações realizadas até o momento utilizaram o seguinte ambiente:
 
-Em outras palavras:
+- **Sistema operacional:** Ubuntu 24.04.4 LTS
+- **Kernel / arquitetura:** Linux 6.17.0-19-generic x86_64
+- **Python:** 3.12.3
+- **pip:** 24.0
+- **Docker Engine:** 29.3.0
+- **Docker Compose:** v5.1.0
+- **CPU:** AMD Ryzen 3 PRO 5350GE with Radeon Graphics
+- **Memória total da máquina:** 15 GiB
 
-- rode novos testes em `outputs/`;
-- preserve os artefatos finais do paper em `paper_artifacts/`.
+## Requisitos de hardware recomendados
 
-> Os diretórios em `outputs/` podem ser gerados durante a execução. Eles não precisam existir previamente em um clone limpo.
+Como os modelos são consumidos remotamente, o consumo local concentra-se na API, interface Web, validação e logs. Para demonstração e reprodução básica, recomenda-se:
 
----
+- **2 vCPUs**
+- **4 GB de RAM**
+- **1 GB de espaço livre em disco**
+- conexão estável com a internet
 
-## Perfis de pipeline
+Nas medições realizadas no ambiente testado, o container da API utilizou aproximadamente **38.42 MiB** em standby e **43.18 MiB** em operação. A interface web utilizou aproximadamente **7.33 MiB**. Em execução local via Python, um exemplo com LLM atingiu pico de **43056 kB** de memória residente.
 
-Os perfis atualmente configurados são:
+# Dependências
 
-- `P1`: tradutor **OpenAI**; juízes **DeepSeek, Gemini e XAI**
-- `P2`: tradutor **DeepSeek**; juízes **OpenAI, Gemini e XAI**
-- `P3`: tradutor **Gemini**; juízes **OpenAI, DeepSeek e XAI**
-- `P4`: tradutor **XAI**; juízes **OpenAI, DeepSeek e Gemini**
+## Dependências de software
 
-Essa configuração evita **autojulgamento**, ou seja, o tradutor nunca aparece como juiz do próprio pipeline.
+Para executar a ferramenta, você precisará de:
 
-Os arquivos correspondentes estão em:
+- Python **3.12** ou superior
+- Docker e Docker Compose
+- acesso à internet para comunicação com provedores LLM
+- ao menos uma chave de API válida para um provider suportado
 
-- `profiles/p1_openai_3judges.json`
-- `profiles/p2_deepseek_3judges.json`
-- `profiles/p3_gemini_3judges.json`
-- `profiles/p4_xai_3judges.json`
+## Providers suportados no fluxo atual
 
----
+O artefato foi preparado para uso com provedores compatíveis com o fluxo implementado no repositório, incluindo:
 
-## Cenários
+- OpenAI
+- DeepSeek
+- Gemini
+- xAI
 
-A matriz atual utiliza seis cenários reprodutíveis:
+## Configuração de ambiente
 
-- `cisco_uc1.json`
-- `cisco_uc2.json`
-- `cisco_uc3.json`
-- `huawei_uc1.json`
-- `huawei_uc2.json`
-- `huawei_uc3.json`
-
-Esses cenários representam três casos de uso iniciais:
-
-- **UC1**: porta L2 em modo access
-- **UC2**: porta L2 em modo tagged com VLAN não-tagged
-- **UC3**: interface L3 com endereçamento IPv4
-
-Os arquivos correspondentes estão em:
-
-- `scenarios/cisco_uc1.json`
-- `scenarios/cisco_uc2.json`
-- `scenarios/cisco_uc3.json`
-- `scenarios/huawei_uc1.json`
-- `scenarios/huawei_uc2.json`
-- `scenarios/huawei_uc3.json`
-
----
-
-## Manifesto da matriz experimental
-
-O experimento é controlado por:
-
-`experiments/sbrc2026_sf/manifests/matrix.json`
+Crie um arquivo `.env` na raiz do projeto com as credenciais dos providers desejados.
 
 Exemplo:
 
-```json
-{
-  "api_url": "http://localhost:8000/v1/translate",
-  "timeout_seconds": 900,
-  "repetitions": 3,
-  "profiles": [
-    "p1_openai_3judges.json",
-    "p2_deepseek_3judges.json",
-    "p3_gemini_3judges.json",
-    "p4_xai_3judges.json"
-  ],
-  "scenarios": [
-    "cisco_uc1.json",
-    "cisco_uc2.json",
-    "cisco_uc3.json",
-    "huawei_uc1.json",
-    "huawei_uc2.json",
-    "huawei_uc3.json"
-  ]
-}
+```bash
+# OpenAI
+OPENAI_API_KEY=**************
+OPENAI_BASE_URL=https://api.openai.com/v1
+
+# DeepSeek
+DEEPSEEK_API_KEY=**************
+DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
+
+# Gemini (OpenAI-compatible)
+GEMINI_API_KEY=**************
+GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+
+# xAI / Grok (OpenAI-compatible)
+XAI_API_KEY=**************
+XAI_BASE_URL=https://api.x.ai/v1
 ```
 
-### Campos principais
+Parâmetros opcionais:
 
-- `api_url`: endpoint da API usado pelo runner
-- `timeout_seconds`: timeout máximo por requisição
-- `repetitions`: número de repetições por combinação perfil × cenário
-- `profiles`: lista de perfis usados na rodada
-- `scenarios`: lista de cenários usados na rodada
+```bash
+DSM2CLI_LLM_TIMEOUT_S=120
+DSM2CLI_DEBUG=1
+DSM2CLI_DISABLE_LOGS=0
+DSM2CLI_LOG_DIR=logs
+DSM2CLI_CORS_ORIGINS=http://127.0.0.1:8080,http://localhost:8080
+```
 
----
+## Recursos externos e credenciais para revisão
 
-## Pré-requisitos
+A execução real da ferramenta depende de provedores externos de LLM. Para a avaliação do CTA, os autores poderão disponibilizar **credenciais temporárias** para os revisores. O procedimento de acesso, validade, limites de uso e eventuais restrições serão descritos no **apêndice submetido ao CTA**.
 
-Antes de executar este experimento, recomenda-se:
+# Preocupações com segurança
 
-1. seguir o `README.md` principal da raiz do repositório;
-2. configurar o arquivo `.env` com chaves válidas para os providers desejados;
-3. subir a API do `dsm2cli` com Docker Compose.
+Este artefato utiliza chaves de API e pode enviar prompts e respostas a provedores externos de LLM. Portanto:
 
----
+- **não versione** o arquivo `.env`;
+- utilize apenas credenciais válidas e controladas;
+- revise o conteúdo dos logs antes de compartilhá-los publicamente;
+- considere custos, limites e políticas de uso do provider escolhido.
 
-## Fluxo recomendado
+A ferramenta foi desenhada para apoiar tradução, verificação e análise observável de saídas, não para substituir validação operacional em ambiente de produção.
 
-### 1. Subir a API
+## Riscos para os revisores
 
-Na raiz do projeto:
+Os riscos de execução são baixos e concentram-se em:
+
+- uso de credenciais temporárias de acesso a APIs externas;
+- consumo de cota e custo associado ao provider utilizado;
+- exposição indevida de logs, caso o avaliador inclua dados sensíveis em requisições próprias.
+
+Para mitigar esses riscos:
+
+- os revisores devem utilizar apenas os requests de exemplo fornecidos no repositório;
+- credenciais temporárias devem ser mantidas apenas localmente;
+- o processo de acesso às credenciais temporárias será descrito no apêndice;
+- recomenda-se revisar o conteúdo do diretório de logs antes de qualquer compartilhamento.
+
+# Instalação
+
+## 1. Clonar o repositório
+
+```bash
+git clone https://github.com/net2d-community/dsm2cli.git
+cd dsm2cli
+```
+
+## 2. Criar o arquivo `.env`
+
+Crie o arquivo `.env` na raiz do projeto e preencha ao menos um provider com chave válida, conforme o exemplo apresentado na seção **Dependências**.
+
+## 3. Subir a aplicação com Docker Compose
+
+Esta é a forma recomendada de instalar e executar o artefato, pois sobe a **Web API** e a **Interface Web** com o menor esforço possível.
 
 ```bash
 docker compose up --build
 ```
 
-Isso deve disponibilizar, entre outros endpoints:
+Após a inicialização, os seguintes serviços devem estar disponíveis:
 
-- API: `http://127.0.0.1:8000`
-- Swagger: `http://127.0.0.1:8000/docs`
-- Healthcheck: `http://127.0.0.1:8000/healthz`
+- **UI:** `http://127.0.0.1:8080`
+- **API:** `http://127.0.0.1:8000`
+- **Swagger / OpenAPI:** `http://127.0.0.1:8000/docs`
+- **Healthcheck:** `http://127.0.0.1:8000/healthz`
 
----
+## 4. Instalação local opcional via Python
 
-### 2. Verificar rapidamente se a API está no ar
+Além da execução containerizada, o projeto também pode ser executado localmente em ambiente Python:
 
-Antes de iniciar a matriz completa, faça um teste simples:
+```bash
+python3 -m venv env_dsm2cli
+source env_dsm2cli/bin/activate
+
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+Para validar a instalação local:
+
+```bash
+pytest -q
+```
+
+Ao final desta seção, a aplicação já deve estar pronta para execução.
+
+# Teste mínimo
+
+Esta seção apresenta um teste mínimo de execução real da ferramenta, utilizando a Web API e um `Execution Request` já incluído no repositório.
+
+## Passo 1. Verificar se a API está no ar
 
 ```bash
 curl -sS http://127.0.0.1:8000/healthz
 ```
 
-Depois, recomenda-se testar uma chamada real de tradução:
+Resultado esperado:
+
+- uma resposta simples indicando que a API está operacional.
+
+## Passo 2. Executar uma tradução real via API
 
 ```bash
 curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
@@ -211,39 +263,148 @@ curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
 
 > `jq` é opcional e é usado apenas para formatar a saída JSON.
 
-Se esse teste funcionar, a API está pronta para receber a matriz experimental.
+## Resultado esperado
 
----
+Uma resposta típica contém, entre outros campos:
 
-### 3. Ajustar o manifesto, se necessário
+- `translation.status`
+- `translation.cli`
+- `votes`
+- `summary`
+- `timing_ms`
+- `tokens_usage`
+- `errors`
 
-Edite:
+Esse teste mínimo permite ao revisor observar, em uma execução real:
 
-`experiments/sbrc2026_sf/manifests/matrix.json`
+- recepção de um request estruturado;
+- tradução para CLI;
+- votação por juízes independentes;
+- produção de telemetria e artefatos de resposta.
 
-Você pode alterar:
+## Teste offline opcional
 
-- número de repetições;
-- perfis usados;
-- cenários usados;
-- URL da API;
-- timeout por requisição.
+O repositório também inclui um modo stub, útil para inspeção local do contrato sem chamadas reais a provedores LLM:
 
-Exemplo para uma rodada curta:
-
-```json
-"repetitions": 1
+```bash
+python -m scripts.run_stub_example examples/requests/cisco_uc1_baseline.json
 ```
 
-Exemplo para a rodada padrão do artigo:
+Esse modo é opcional e serve como apoio à depuração e à inspeção do formato de entrada e saída.
 
-```json
-"repetitions": 3
+# Experimentos
+
+Esta seção descreve como reproduzir as principais reivindicações do artigo por meio do artefato.
+
+## Reivindicação #1 — A ferramenta executa traduções reais com validação semântica estrita via Web API
+
+### Objetivo
+
+Demonstrar que o `dsm2cli` consegue:
+
+- receber uma intenção estruturada em formato JSON;
+- produzir CLI específica de fabricante com apoio de LLM;
+- submeter a saída a juízes independentes;
+- retornar veredito agregado, rastreabilidade e telemetria.
+
+### Arquivos utilizados
+
+- `examples/requests/cisco_uc1_baseline.json`
+- `examples/requests/huawei_uc2_baseline.json`
+- `examples/requests/juniper_uc3_baseline.json`
+
+### Comandos
+
+Exemplo 1:
+
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
+  -H "Content-Type: application/json" \
+  --data @examples/requests/cisco_uc1_baseline.json | jq
 ```
 
----
+Exemplo 2:
 
-### 4. Executar a matriz
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
+  -H "Content-Type: application/json" \
+  --data @examples/requests/huawei_uc2_baseline.json | jq
+```
+
+Exemplo 3:
+
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
+  -H "Content-Type: application/json" \
+  --data @examples/requests/juniper_uc3_baseline.json | jq
+```
+
+### Tempo esperado
+
+O tempo pode variar conforme provider, modelo, latência de rede e eventuais limites de uso. Em geral, espera-se uma execução de **dezenas de segundos a poucos minutos** por request.
+
+### Recursos esperados
+
+- conexão estável com a internet;
+- acesso a pelo menos um provider configurado;
+- consumo local baixo de CPU e RAM, pois os modelos são remotos.
+
+### Resultado esperado
+
+O revisor deve observar:
+
+- uma resposta JSON válida;
+- um bloco de CLI gerada;
+- votos individuais dos juízes;
+- um resumo agregado;
+- métricas de execução.
+
+## Reivindicação #2 — O artefato permite reproduzir a matriz experimental principal do artigo
+
+### Objetivo
+
+Demonstrar que o repositório permite reproduzir a rodada experimental principal descrita no artigo, usando a API como caminho de execução.
+
+### Diretório complementar dos experimentos
+
+- `experiments/sbrc2026_sf/README.md`
+
+### Estrutura resumida da matriz padrão
+
+A configuração padrão utiliza:
+
+- **4 perfis de pipeline**
+- **6 cenários**
+- **3 repetições por combinação**
+
+Total:
+
+- **72 execuções**
+
+Como cada execução usa:
+
+- **1 tradutor**
+- **3 juízes**
+
+a rodada padrão aciona:
+
+- **288 chamadas de modelo**
+
+### Passo 1. Subir a API
+
+Na raiz do projeto:
+
+```bash
+docker compose up --build
+```
+
+### Passo 2. Verificar a API
+
+```bash
+curl -sS http://127.0.0.1:8000/healthz
+```
+
+### Passo 3. Executar a matriz
 
 ```bash
 python3 experiments/sbrc2026_sf/scripts/run_matrix_api.py \
@@ -253,24 +414,7 @@ python3 experiments/sbrc2026_sf/scripts/run_matrix_api.py \
   --retry-backoff 15
 ```
 
-### Parâmetros principais do runner
-
-- `--manifest`: caminho para o manifesto JSON
-- `--sleep-between`: pausa, em segundos, entre execuções bem-sucedidas
-- `--max-attempts`: número máximo de tentativas por execução
-- `--retry-backoff`: espera base, em segundos, entre tentativas após falhas temporárias
-
-Esses parâmetros ajudam a reduzir problemas com:
-
-- rate limit;
-- indisponibilidade temporária;
-- falhas transitórias de provedores LLM.
-
----
-
-### 5. Consolidar os resultados
-
-Após a rodada, execute:
+### Passo 4. Consolidar os resultados
 
 ```bash
 python3 experiments/sbrc2026_sf/scripts/summarize_dsm2cli_experiment.py \
@@ -278,17 +422,7 @@ python3 experiments/sbrc2026_sf/scripts/summarize_dsm2cli_experiment.py \
   --out-dir experiments/sbrc2026_sf/outputs/aggregated
 ```
 
----
-
-### 6. Encerrar os containers, quando terminar
-
-```bash
-docker compose down
-```
-
----
-
-## Arquivos gerados
+### Arquivos de saída esperados
 
 Após a consolidação, são gerados arquivos como:
 
@@ -301,141 +435,36 @@ Após a consolidação, são gerados arquivos como:
 
 por padrão em:
 
-`experiments/sbrc2026_sf/outputs/aggregated/`
+- `experiments/sbrc2026_sf/outputs/aggregated/`
 
-### Interpretação dos principais arquivos
+### Tempo esperado
 
-#### `run_summary.csv`
-Contém uma linha por execução individual.
+A rodada padrão pode demandar **tempo significativamente maior** que o teste mínimo, pois envolve múltiplas execuções, múltiplos providers e possíveis limites de uso. Para avaliação rápida, os revisores podem reduzir o número de repetições no manifesto antes de rodar a matriz completa.
 
-#### `functional_results.csv`
-Resumo funcional por cenário e perfil.
+### Recursos esperados
 
-#### `functional_results.tex`
-Tabela em LaTeX pronta para uso no artigo.
+- acesso à internet;
+- credenciais válidas para os providers usados nos perfis;
+- espaço em disco para armazenamento de logs e resultados;
+- disponibilidade de cota suficiente para múltiplas chamadas de modelo.
 
-#### `telemetry_results.csv`
-Resumo agregado de latência, votos e tokens por perfil.
+### Resultado esperado
 
-#### `telemetry_results.tex`
-Tabela em LaTeX pronta para uso no artigo.
+O revisor deve conseguir:
 
-#### `summarize_info.txt`
-Informações auxiliares da consolidação, como:
+- executar a matriz experimental;
+- gerar artefatos brutos em `outputs/raw/`;
+- consolidar os resultados em `outputs/aggregated/`;
+- reproduzir tabelas e resumos alinhados às reivindicações experimentais do artigo.
 
-- número de diretórios detectados;
-- execuções completas;
-- execuções mantidas após deduplicação;
-- diretórios ignorados, se houver.
+## Encerramento dos serviços
 
----
-
-## Limpeza e nova rodada
-
-### Limpar apenas os resultados da rodada atual
+Ao final das execuções, os containers podem ser encerrados com:
 
 ```bash
-rm -rf experiments/sbrc2026_sf/outputs/raw/*
-rm -rf experiments/sbrc2026_sf/outputs/aggregated/*
+docker compose down
 ```
 
-### Limpar também tabelas finais, se estiver usando `outputs/tables/`
+# LICENSE
 
-```bash
-rm -rf experiments/sbrc2026_sf/outputs/tables/*
-```
-
----
-
-## Fluxo recomendado para uma nova rodada
-
-### 1. Guardar a rodada anterior, se necessário
-
-```bash
-mkdir -p experiments/sbrc2026_sf/archive
-cp -r experiments/sbrc2026_sf/outputs \
-      experiments/sbrc2026_sf/archive/outputs_backup_$(date +%Y%m%d_%H%M%S)
-```
-
-### 2. Limpar outputs
-
-```bash
-rm -rf experiments/sbrc2026_sf/outputs/raw/*
-rm -rf experiments/sbrc2026_sf/outputs/aggregated/*
-```
-
-### 3. Ajustar `matrix.json`
-
-Ajuste, conforme necessário:
-
-- `repetitions`
-- `profiles`
-- `scenarios`
-- `timeout_seconds`
-
-### 4. Rodar novamente a matriz
-
-```bash
-python3 experiments/sbrc2026_sf/scripts/run_matrix_api.py \
-  --manifest experiments/sbrc2026_sf/manifests/matrix.json \
-  --sleep-between 5 \
-  --max-attempts 3 \
-  --retry-backoff 15
-```
-
-### 5. Consolidar novamente
-
-```bash
-python3 experiments/sbrc2026_sf/scripts/summarize_dsm2cli_experiment.py \
-  --raw-dir experiments/sbrc2026_sf/outputs/raw \
-  --out-dir experiments/sbrc2026_sf/outputs/aggregated
-```
-
----
-
-## Snapshot dos artefatos do artigo
-
-Os artefatos do experimento reportado no artigo podem ser congelados em:
-
-`experiments/sbrc2026_sf/paper_artifacts/`
-
-Esse snapshot pode incluir:
-
-- `scenarios/`
-- `profiles/`
-- `manifests/`
-- `scripts/`
-- `prompts/`
-- `results/aggregated/`
-- `results/raw/`
-
-A ideia é manter uma cópia estável dos artefatos usados no paper, separada da área viva de trabalho em `outputs/`.
-
----
-
-## Observações práticas
-
-- O experimento usa a **API** como caminho principal, exercitando a ferramenta de forma próxima ao uso real.
-- O `run_matrix_api.py` imprime o progresso no console, incluindo cenário, perfil, repetição, tentativas e tempo decorrido.
-- O runner possui proteções para execuções longas:
-  - pausa entre requisições;
-  - múltiplas tentativas;
-  - backoff entre tentativas.
-- O script de consolidação foi ajustado para:
-  - ignorar diretórios incompletos;
-  - deduplicar execuções repetidas da mesma combinação;
-  - gerar tabelas em CSV e LaTeX.
-- Para submissão e reprodutibilidade do artigo, recomenda-se versionar `paper_artifacts/` e os resultados consolidados, mantendo `outputs/` como área de trabalho temporária.
-
----
-
-## Fluxo resumido
-
-1. Subir a API com `docker compose up --build`
-2. Verificar a API com `/healthz`
-3. Validar uma chamada simples em `/v1/translate`
-4. Ajustar `matrix.json`, se necessário
-5. Rodar a matriz com `run_matrix_api.py`
-6. Consolidar com `summarize_dsm2cli_experiment.py`
-7. Usar os arquivos em `outputs/aggregated/`
-8. Congelar os artefatos finais em `paper_artifacts/`
+Este projeto está licenciado sob a **Apache License 2.0**. Consulte o arquivo `LICENSE` para mais detalhes.
