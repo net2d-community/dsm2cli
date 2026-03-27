@@ -1,73 +1,102 @@
-# dsm2cli: DSM → CLI translator com avaliação semântica estrita via múltiplos juízes LLM.
-[![Licença](https://img.shields.io/badge/License-GNU%20GPL-blue)](https://opensource.org/licenses/GNU)
+# dsm2cli
 
-### Objetivo:
-Este repositório tem como objetivo (...)
+Ferramenta modular para traduzir intenções estruturadas de rede em CLI específica de fabricante com apoio de LLMs, validação semântica estrita por juízes independentes, rastreabilidade e telemetria.
 
-### Resumo do Artigo:
-(...)
+## Visão geral
 
----
+O `dsm2cli` recebe uma requisição estruturada contendo:
 
-# Estrutura do README.md
+- o dispositivo-alvo;
+- a intenção estruturada de rede (DSM);
+- um modelo tradutor;
+- um ou mais modelos juízes.
 
-Este README.md está organizado nas seguintes seções:
+A partir disso, a ferramenta produz:
 
-1.  **Título, Objetivo e Resumo:** Título do projeto, objetivo do artefato e resumo do artigo.
-2.  **Estrutura do README.md:** A presente estrutura.
-3.  **Selos considerados:** Lista dos Selos a serem considerados no processo de avaliação.
-4.  **Informações básicas:** Descrição dos componentes e requisitos mínimos para a execução do experimento.
-5.  **Dependências:** Informação sobre as dependências necessárias.
-6.  **Preocupações com segurança:** Lista das considerações e preocupações com a segurança.
-7.  **Instalação:** Relação de opções para a realização do experimento, bem como as instruções individuais de cada opção.
-8.  **Teste mínimo:** Instruções para a execução das simulações.
-9.  **Experimentos:** Informações de replicação das reivindicações.
-10. **Ambiente de teste:** Ambientes que foram usados em testes.
-11. **Licença:** Informações sobre a licença do projeto.
+- a CLI gerada;
+- os votos individuais dos juízes;
+- um veredito agregado;
+- evidências de rastreabilidade entre DSM e CLI;
+- telemetria de execução, como latência e uso de tokens.
 
-# Selos Considerados
+O projeto pode ser utilizado por diferentes interfaces preservando o mesmo contrato lógico de entrada e saída:
 
-Os selos considerados por este trabalho são:
-- Artefatos Disponíveis (SeloD)
-- Artefatos Funcionais (SeloF)
-- Artefatos Sustentáveis (SeloS)
-- Experimentos Reprodutíveis (SeloR)
+- **Web API**
+- **Interface Web**
+- **Execução local via Python**
+- **Modo offline/stub para inspeção do contrato**
 
----
+## Estrutura principal do repositório
 
-# Informações básicas
-
-## Estrutura básica do repositório
-
-```
+```text
 .
-├── apps                # Diretório com os arquivos de entrada da ferramenta
-│     ├── api           # Diretório com as definições referentes à API
-│     └── ui            # Diretório com os arquivos da versão Web
-├── Dockerfile          # Arquivo de montagem da versão em Docker
-├── dsm2cli             # Diretório base das funções da ferramenta
-│     ├── judge         # Diretório com os arquivos referentes aos juízes LLMs
-│     ├── llm           # Diretório com os arquivos referentes aos conectores das LLMs
-│     ├── prompts       # Diretório com os arquivos referentes aos prompts das LLMs
-│     └── translator    # Diretório com os arquivos referentes aos tradutores
-├── examples            # Diretório com os arquivos exemplo
-│     ├── dsms          # Diretório com os DSMs exemplo
-│     ├── llm_profiles  # Diretório com os arquivos de perfis de LLMs de exemplo
-│     ├── payloads      # Diretório com os arquivos de exemplos de payload
-│     ├── pipelines     # Diretório com os arquivos de exemplos de pipeline
-│     ├── requests      # Diretório com os arquivos de requisições exemplo
-│     └── vendors       # Diretório com os arquivos de perfis fabricantes de exemplo
-├── README.md           # O presente README.md
-├── requirements.txt    # Arquivo com as definições de dependências Python do projeto
-├── scripts             # Diretório do catálogo de scripts
-└── tests               # Diretório com as unidades de teste
+├── apps/
+│   ├── api/                    # Web API (FastAPI)
+│   └── ui/                     # Interface web
+├── docs/                       # Documentação complementar
+├── dsm2cli/                    # Núcleo da ferramenta
+├── examples/
+│   ├── dsms/                   # DSMs de exemplo
+│   ├── payloads/               # Exemplos auxiliares de payload
+│   ├── requests/               # Execution Requests completos
+│   └── vendors/                # Perfis de dispositivos/fabricantes
+├── experiments/
+│   └── sbrc2026_sf/            # Reprodução do experimento do artigo
+├── scripts/                    # Scripts auxiliares e exemplos
+├── tests/                      # Testes automatizados
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── LICENSE
+└── README.md
 ```
 
-## Configuração (.env)
+## Repositório, documentação e licença
 
-Crie um arquivo `.env` na raiz do projeto.
+- **Repositório oficial:** `https://github.com/net2d-community/dsm2cli`
+- **Documentação complementar do experimento do artigo:** `experiments/sbrc2026_sf/README.md`
+- **Licença:** Apache License 2.0
 
-## Providers suportados (OpenAI / DeepSeek / Gemini / xAI)
+> Este README concentra a instalação e o uso da ferramenta. A reprodução experimental do artigo está documentada separadamente em `experiments/sbrc2026_sf/README.md`.
+
+## Requisitos
+
+Para executar a ferramenta, você precisará de:
+
+- Python **3.12** ou superior
+- Docker e Docker Compose
+- acesso à internet para comunicação com provedores LLM
+- ao menos uma chave de API válida para um provider suportado
+
+### Ambiente testado
+
+As validações realizadas até o momento utilizaram o seguinte ambiente:
+
+- **Sistema operacional:** Ubuntu 24.04.4 LTS
+- **Kernel / arquitetura:** Linux 6.17.0-19-generic x86_64
+- **Python:** 3.12.3
+- **pip:** 24.0
+- **Docker Engine:** 29.3.0
+- **Docker Compose:** v5.1.0
+- **CPU:** AMD Ryzen 3 PRO 5350GE with Radeon Graphics
+- **Memória total da máquina:** 15 GiB
+
+### Configuração recomendada para demonstração e reprodução básica
+
+Como os modelos são consumidos remotamente, o consumo local concentra-se na API, interface Web, validação e logs. Para demonstração e uso inicial, recomenda-se:
+
+- **2 vCPUs**
+- **4 GB de RAM**
+- **1 GB de espaço livre em disco**
+- conexão estável com a internet
+
+Nas medições realizadas no ambiente testado, o container da API utilizou aproximadamente **38.42 MiB** em standby e **43.18 MiB** em operação. A interface web utilizou aproximadamente **7.33 MiB**. Em execução local via Python, um exemplo com LLM atingiu pico de **43056 kB** de memória residente.
+
+## Configuração do ambiente
+
+Crie um arquivo `.env` na raiz do projeto com as credenciais dos providers desejados.
+
+Exemplo:
 
 ```bash
 # OpenAI
@@ -87,52 +116,163 @@ XAI_API_KEY=**************
 XAI_BASE_URL=https://api.x.ai/v1
 ```
 
-> [!IMPORTANT]  
-> Não são fornecidas chaves de API neste projeto. É necessário inserir chaves de API válidas e com disponibilidade de tokens para a execução dos experimentos.
-
-## Timeout (opcional)
+Parâmetros opcionais:
 
 ```bash
 DSM2CLI_LLM_TIMEOUT_S=120
-```
-
-## Debug (opcional)
-
-```bash
 DSM2CLI_DEBUG=1
-```
-
-## CORS (opcional)
-
-Por padrão, a API permite CORS para qualquer origem (`*`) (MVP demo).  
-Para restringir, defina origens permitidas (separadas por vírgula):
-
-```bash
+DSM2CLI_DISABLE_LOGS=0
+DSM2CLI_LOG_DIR=logs
 DSM2CLI_CORS_ORIGINS=http://127.0.0.1:8080,http://localhost:8080
 ```
 
----
+> Este repositório não fornece chaves de API. Para executar traduções reais com LLM, é necessário configurar chaves válidas no arquivo `.env`.
 
-## Logs (ativados por padrão)
+## Início rápido com Docker Compose
 
-Logs são salvos automaticamente em:
+Esta é a forma recomendada de executar o `dsm2cli`, pois sobe a **Web API** e a **Interface Web** com o menor esforço possível.
 
-```
-logs/
-```
-
-Configuração opcional:
+### 1. Clonar o repositório
 
 ```bash
-DSM2CLI_DISABLE_LOGS=1
-DSM2CLI_LOG_DIR=logs
+git clone https://github.com/net2d-community/dsm2cli.git
+cd dsm2cli
 ```
 
-## Estrutura de logs
+### 2. Criar o arquivo `.env`
 
-### Execução individual
+Use o modelo descrito na seção anterior e preencha ao menos um provider com chave válida.
 
+### 3. Subir os serviços
+
+```bash
+docker compose up --build
 ```
+
+Após a inicialização:
+
+- **UI:** `http://127.0.0.1:8080`
+- **API:** `http://127.0.0.1:8000`
+- **Swagger / OpenAPI:** `http://127.0.0.1:8000/docs`
+- **Healthcheck:** `http://127.0.0.1:8000/healthz`
+
+## Primeiro teste via Web API
+
+Com os serviços em execução, você pode testar a ferramenta enviando um `Execution Request` completo para a API.
+
+Exemplo com `curl`:
+
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
+  -H "Content-Type: application/json" \
+  --data @examples/requests/cisco_uc1_baseline.json | jq
+```
+
+Esse comando utiliza um exemplo de entrada já disponível no repositório e executa uma tradução real com os modelos configurados no request.
+
+### Outros exemplos de requests
+
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
+  -H "Content-Type: application/json" \
+  --data @examples/requests/huawei_uc2_baseline.json | jq
+```
+
+```bash
+curl -sS -X POST "http://127.0.0.1:8000/v1/translate" \
+  -H "Content-Type: application/json" \
+  --data @examples/requests/juniper_uc3_baseline.json | jq
+```
+
+### O que esperar como resposta
+
+Uma resposta típica contém, entre outros campos:
+
+- `translation.status`
+- `translation.cli`
+- `votes`
+- `summary`
+- `timing_ms`
+- `tokens_usage`
+- `errors`
+
+Assim, a ferramenta não apenas gera CLI, mas também retorna elementos úteis para inspeção, auditoria e comparação entre execuções.
+
+## Uso pela interface web
+
+A interface web oferece uma forma mais guiada de montar e executar pipelines de tradução e avaliação.
+
+**[Inserir aqui um screenshot da tela principal da UI]**
+
+Fluxo básico de uso:
+
+1. **selecionar ou carregar um request** de entrada;
+2. **montar o pipeline** com tradutor e juízes;
+3. **executar e inspecionar o resultado** retornado pela ferramenta.
+
+A UI é especialmente útil para demonstração da ferramenta, exploração interativa dos cenários e inspeção dos artefatos produzidos.
+
+> Caso desejado, um guia visual mais detalhado pode ser disponibilizado em documentação complementar, para manter este README objetivo.
+
+## Execução local via Python
+
+Além da execução containerizada, o projeto também pode ser executado localmente em ambiente Python.
+
+### Instalação local
+
+```bash
+python3 -m venv env_dsm2cli
+source env_dsm2cli/bin/activate
+
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+### Validando a instalação
+
+```bash
+pytest -q
+```
+
+### Exemplo de execução real com LLM
+
+```bash
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json
+```
+
+Outros exemplos:
+
+```bash
+python -m scripts.run_llm_example examples/requests/huawei_uc2_baseline.json
+python -m scripts.run_llm_example examples/requests/juniper_uc3_baseline.json
+```
+
+Essa forma de execução é útil para desenvolvimento, depuração e integração com rotinas locais.
+
+## Exemplo offline para inspeção do contrato
+
+O repositório também inclui um modo stub, útil para inspeção do fluxo sem chamadas reais a provedores LLM.
+
+```bash
+python -m scripts.run_stub_example examples/requests/cisco_uc1_baseline.json
+```
+
+Esse modo pode ser útil para:
+
+- depuração local;
+- inspeção do formato de entrada e saída;
+- validação rápida do contrato da ferramenta;
+- demonstrações sem dependência de serviços externos.
+
+> O modo stub não substitui a tradução real com LLM e, por isso, não é apresentado neste README como caminho principal de execução.
+
+## Logs e artefatos
+
+Por padrão, logs ficam habilitados.
+
+Estrutura típica:
+
+```text
 logs/
   runs/
     <RUN_ID>/
@@ -141,12 +281,6 @@ logs/
       response.json
       summary.json
       timing.json
-```
-
-### Execução em batch
-
-```
-logs/
   batches/
     <BATCH_ID>/
       batch_summary.json
@@ -154,341 +288,54 @@ logs/
       manifest.json
 ```
 
-## Estrutura de exemplos
-
-O diretório `examples/` é organizado para evidenciar a “plugabilidade” do dsm2cli:
-
-- `examples/vendors/`: descrições de dispositivos (bloco `device`)
-- `examples/dsms/`: intenções em DSM (bloco `dsm`)
-- `examples/requests/`: **Execution Requests** completos (`device + dsm + translator + judges`)
-- `examples/llm_profiles/`: **profiles** reutilizáveis de LLM (provider/model/params)
-- `examples/pipelines/`: **pipelines** (presets) que combinam profiles e número de juízes
-
-> Observação: o core do dsm2cli trata `interface.name` (e demais identificadores) como **string opaca**.  
-> Em uso real, a integridade desses valores é responsabilidade da Fonte de Verdade (NSoT) e do inventário.
-
----
-
-# Dependências
-
-Neste repositório, as dependências de **core + API + testes** foram consolidadas em um único `requirements.txt` para simplificar.
-
-## requirements.txt (core + api + dev)
-
-```txt
-# Core validation
-pydantic>=2.6.0
-
-# HTTP client (para chamadas futuras a LLM providers)
-httpx>=0.27.0
-
-# Environment variables (.env support)
-python-dotenv>=1.0.1
-
-# Optional (recommended for type hints & tooling)
-typing-extensions>=4.9.0
-
-# API
-fastapi>=0.110.0
-uvicorn>=0.27.0
-
-# Dev/test dependencies (keep it small)
-pytest>=8.0.0
-```
-
----
-
-# Preocupações com segurança
-
-Não há elementos que levantem preocupações com segurança no presente repositório.
-
----
-
-# Instalação
-
-```bash
-git clone https://gitlab.com/net2d-community/dsm2cli.git
-cd dsm2cli/
-
-python3 -m venv env_dsm2cli
-source env_dsm2cli/bin/activate
-
-pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-Opcional (para rodar testes):
-
-```bash
-pytest -q
-```
-
----
-
-# Teste mínimo
-
-(...)
-
----
-
-# Experimentos
-
-### 1) Stub (offline)
-
-Executa um DSM usando implementações stub (sem chamar LLMs):
-
-```bash
-python -m scripts.run_stub_example examples/dsms/uc1_access.json
-```
-
-### 2) LLM via script (Execution Request completo)
-
-Recomendado: use arquivos em `examples/requests/`.
-
-Exemplo (Cisco UC1, baseline):
-
-```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json
-```
-
-Exemplo (Juniper UC3, baseline):
-
-```bash
-python -m scripts.run_llm_example examples/requests/juniper_uc3_baseline.json
-```
-
-### 3) Parametrizando via CLI (sobrescreve o request)
-
-Você pode sobrescrever provider/model/temperaturas por flags (isso substitui o que estiver no JSON):
-
-```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --translator-provider openai --translator-model gpt-5   --judge-provider deepseek --judge-model deepseek-chat   --judges 3
-```
-
-Ajustar temperaturas:
-
-```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --translator-temperature 0.7   --judge-temperature 0.0
-```
-
-### 4) Presets de LLM (profiles) e pipelines
-
-Para facilitar experimentos sem editar múltiplos arquivos em `examples/requests/`, o `run_llm_example.py` suporta:
-
-- **Profiles** (presets de modelo/temperatura) em `examples/llm_profiles/`
-- **Pipelines** (presets que combinam translator+judge+quantidade de juízes) em `examples/pipelines/`
-
-### Rodar com pipeline preset
-
-```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --pipeline baseline_1judge
-```
-
-Exemplo com 3 juízes:
-
-```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --pipeline robust_3judges
-```
-
-### Rodar com profile (sem pipeline)
-
-Trocar apenas o translator por profile:
-
-```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --translator-profile openai_gpt5
-```
-
-Trocar apenas o judge por profile:
-
-```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --judge-profile deepseek_chat --judges 3
-```
-
-### Precedência (do mais forte para o mais fraco)
-
-1) flags explícitas (`--translator-provider`, `--judge-model`, etc.)  
-2) presets (`--pipeline`, `--translator-profile`, `--judge-profile`)  
-3) valores já presentes no JSON do request (`examples/requests/*.json`)  
-4) defaults do script
-
-## Montando uma Execution Request a partir de vendor + dsm
-
-Você pode montar um JSON final e rodar o script:
-
-```bash
-python - <<'PY' > /tmp/dsm2cli_request.json
-import json
-
-device = json.load(open("examples/vendors/cisco.json"))
-dsm = json.load(open("examples/dsms/uc1_access.json"))
-
-req = {
-  "device": device,
-  "dsm": dsm,
-  "translator": {
-    "role": "translator",
-    "provider": "gemini",
-    "model": "gemini-2.5-flash",
-    "params": {"temperature": 0.2},
-  },
-  "judges": [
-    {
-      "role": "judge1",
-      "provider": "deepseek",
-      "model": "deepseek-chat",
-      "params": {"temperature": 0.0},
-    }
-  ]
-}
-
-print(json.dumps(req, indent=2, ensure_ascii=False))
-PY
-
-python -m scripts.run_llm_example /tmp/dsm2cli_request.json
-```
-
-## Batch Mode
-
-Executar todos os JSONs sob um diretório (recursivo):
-
-```bash
-python -m scripts.run_llm_example --batch-dsm-dir examples/requests
-```
-
----
-
-# Web API (FastAPI)
-
-A API recebe um POST com o mesmo JSON de Execution Request usado em `examples/requests/`.
-
-## Rodando localmente
-
-```bash
-uvicorn apps.api.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-Endpoints:
-
-- `GET /healthz`
-- `POST /v1/translate`
-- Swagger: `http://127.0.0.1:8000/docs`
-
-Exemplo com `curl`:
-
-```bash
-curl -sS -X POST "http://127.0.0.1:8000/v1/translate"   -H "Content-Type: application/json"   --data @examples/requests/cisco_uc1_baseline.json | jq
-```
-
-> [!NOTE]
-> Observação: `--pipeline` / `--translator-profile` / `--judge-profile` são recursos do **script CLI**.
-> Na API, os modelos e juízes devem estar explícitos no JSON enviado (Execution Request).
-
-# Docker (build + run)
-
-Build:
-
-```bash
-docker build -t dsm2cli-api:dev .
-```
-
-Run (recomendado usar o `.env`):
-
-```bash
-docker run --rm -p 8000:8000 --env-file .env dsm2cli-api:dev
-```
-
-Testar:
-
-```bash
-curl -sS -X POST "http://127.0.0.1:8000/v1/translate"   -H "Content-Type: application/json"   --data @examples/requests/cisco_uc1_baseline.json | jq
-```
-
----
-
-# Docker Compose (API + UI)
-
-Para subir **API + UI** juntos (2 serviços), use o `docker-compose.yml` na raiz do repositório.
-
-## Subir os serviços
-
-```bash
-docker compose up --build
-```
-
-Serviços e portas:
-
-- UI: `http://127.0.0.1:8080`
-- API: `http://127.0.0.1:8000`
-- Swagger da API: `http://127.0.0.1:8000/docs`
-- Healthcheck: `http://127.0.0.1:8000/healthz`
-
-> [!NOTE]
-> A UI (porta 8080) chama a API (porta 8000).  
-> Certifique-se de que o arquivo `.env` está presente na raiz do projeto, pois o serviço da API lê as chaves dos providers por ele.
-
-## Testar via curl (API)
-
-```bash
-curl -sS -X POST "http://127.0.0.1:8000/v1/translate"   -H "Content-Type: application/json"   --data @examples/requests/cisco_uc1_baseline.json | jq
-```
-
----
-## UI (presets via examples/)
-
-A UI lê presets diretamente de `examples/` (mounted no container da UI).
-
-Antes de subir a UI, gere o catálogo:
-
-```bash
-python -m scripts.build_ui_catalog
-```
-
-Depois suba com Docker Compose:
-
-```bash
-docker compose up --build
-```
-
-Acesse:
-
-- UI: http://127.0.0.1:8080
-- API: http://127.0.0.1:8000
-- Swagger: http://127.0.0.1:8000/docs
-
-
----
-## Parar os serviços
-
-```bash
-docker compose down
-```
-
----
-
-# Controle de Logs via CLI
-
-Desativar logs:
+### Desativar logs
 
 ```bash
 python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json --no-logs
 ```
 
-Alterar diretório:
+### Alterar diretório de logs
 
 ```bash
-python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json   --log-dir my_custom_logs
+python -m scripts.run_llm_example examples/requests/cisco_uc1_baseline.json \
+  --log-dir my_custom_logs
 ```
 
----
+## Reprodução do experimento do artigo
 
-# Ambiente de teste
-Para referência, a instalação e os experimentos foram executados em ambiente com as seguintes características:
+Este repositório inclui documentação complementar dedicada à reprodução experimental utilizada no artigo submetido ao Salão de Ferramentas do SBRC 2026:
 
-***Hardware:*** Processador: AMD Ryzen 5 5500X, Memória RAM: 16GB DDR4, Armazenamento SSD.
-***Software (Pincipal):*** Sistema Operacional: Tbuntu 24.04 LTS, Python 3.11 e módulo VENV e Docker Engine 29.2
+- `experiments/sbrc2026_sf/README.md`
 
----
+Esse material reúne:
 
-# LICENSE
+- os cenários experimentais;
+- os casos de uso avaliados;
+- os passos para reproduzir as execuções;
+- os artefatos associados à análise apresentada no artigo.
 
-Este projeto está licenciado sob a Licença GNU General Public License v3.0 - veja o arquivo [LICENSE](LICENSE) para mais detalhes.
+Recomenda-se usar o **README principal** para instalação e uso da ferramenta, e o README em `experiments/sbrc2026_sf/` para a reprodução do experimento científico.
+
+## Segurança e observações operacionais
+
+Este projeto utiliza chaves de API e pode enviar prompts e respostas a provedores externos de LLM. Portanto:
+
+- não versione seu arquivo `.env`;
+- utilize apenas chaves de API válidas e controladas;
+- revise o conteúdo dos logs antes de compartilhá-los publicamente;
+- considere custos, limites e políticas de uso do provider escolhido.
+
+A ferramenta foi desenhada para apoiar tradução, verificação e análise observável de saídas, não para substituir validação operacional em ambiente de produção.
+
+## Limitações atuais
+
+Na forma atual do repositório:
+
+- os exemplos públicos concentram-se em cenários representativos e controlados;
+- o comportamento depende dos providers e modelos configurados;
+- latência, custo e qualidade podem variar de acordo com o serviço remoto utilizado;
+- a reprodução do artigo depende de configuração adequada do ambiente e das credenciais.
+
+## Licença
+
+Este projeto está licenciado sob a **Apache License 2.0**. Consulte o arquivo `LICENSE` para mais detalhes.
