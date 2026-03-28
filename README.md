@@ -5,6 +5,13 @@
 
 Este artefato disponibiliza a ferramenta `dsm2cli`, projetada para traduzir intenções estruturadas de rede em CLI específica de fabricante com apoio de LLMs, realizar validação semântica estrita por juízes independentes e produzir artefatos observáveis de rastreabilidade e telemetria. O repositório inclui a Web API, a interface web, exemplos de requisições, scripts auxiliares e um diretório complementar para reprodução dos experimentos reportados no artigo.
 
+### Resumo do artigo:
+
+A configuração de redes em ambientes multivendor continua sendo desafiadora devido a inconsistências semânticas e à ausência de uma tradução verificável entre intenção e CLI. As abordagens existentes baseadas em LLM tratam a geração como uma caixa-preta, sem oferecer validação, observabilidade e reprodutibilidade.
+Apresentamos o dsm2cli, um pipeline modular e verificável que separa a tradução da verificação semântica, produzindo artefatos rastreáveis e telemetria sob um contrato unificado.
+Em seis cenários multivendor, quatro configurações de pipeline e 72 execuções, os resultados mostram que o dsm2cli permite comparação controlada, expõe falhas semânticas ocultas e revela trade-offs entre robustez, custo e latência.
+
+
 # Estrutura do README.md
 
 Este README está organizado da seguinte forma:
