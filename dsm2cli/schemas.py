@@ -98,7 +98,7 @@ IncorrectType = Literal["omission", "divergence", "structural"]
 class EvidenceMapItem(BaseModel):
     dsm_path: str
     expected: Any
-    cli_line: int
+    cli_line: Optional[int] = None
 
 
 class Finding(BaseModel):
@@ -221,3 +221,117 @@ class Dsm2CliResponse(BaseModel):
 
     # Optional consolidated list of errors (useful for API consumers)
     errors: Optional[List[ErrorInfo]] = None
+
+# =========================
+# Response v2 (benchmark-friendly, execution-native)
+# =========================
+
+PipelineErrorType = Literal[
+    "timeout",
+    "provider_error",
+    "invalid_output",
+    "parsing_failure",
+    "empty_response",
+]
+
+TranslationStatusV2 = Literal["success", "failed"]
+FinalVerdictV2 = Literal["correct", "incorrect"]
+FinalOutcomeV2 = Literal["correct", "semantic_incorrect", "pipeline_error"]
+
+
+class RunMetaV2(BaseModel):
+    run_id: str
+    request_id: str
+    api_version: Literal["v2"] = "v2"
+    timestamp_start: datetime
+    timestamp_end: datetime
+    translator_model: str
+    judge_models: List[str] = Field(default_factory=list)
+
+
+class TranslationResultV2(BaseModel):
+    status: TranslationStatusV2
+    cli_lines: List[str] = Field(default_factory=list)
+    raw_text: Optional[str] = None
+    normalization_version: Optional[str] = None
+    normalized_cli_lines: List[str] = Field(default_factory=list)
+
+
+class JudgeVoteV2(BaseModel):
+    judge_model: str
+    verdict: Verdict
+    semantic_failure_set: List[IncorrectType] = Field(default_factory=list)
+    semantic_primary_category: Optional[IncorrectType] = None
+
+    # Keep the current detailed structures instead of inventing new ones
+    evidence_map: Optional[List[EvidenceMapItem]] = None
+    findings: Optional[List[Finding]] = None
+    error: Optional[ErrorInfo] = None
+
+
+class JudgingResultV2(BaseModel):
+    total_judges: int
+    favorable_votes: int
+    votes: List[JudgeVoteV2] = Field(default_factory=list)
+
+
+class JudgeAgreementProfileV2(BaseModel):
+    correct_votes: int
+    incorrect_votes: int
+
+
+class SummaryV2(BaseModel):
+    final_verdict: Optional[FinalVerdictV2] = None
+    final_outcome: FinalOutcomeV2
+
+    semantic_failure_set: List[IncorrectType] = Field(default_factory=list)
+    semantic_primary_category: Optional[IncorrectType] = None
+
+    pipeline_error: bool = False
+    pipeline_error_type: Optional[PipelineErrorType] = None
+
+    majority_threshold: int
+    judge_agreement_profile: Optional[JudgeAgreementProfileV2] = None
+
+
+class TokenUsageV2(BaseModel):
+    prompt_tokens: Optional[int] = None
+    completion_tokens: Optional[int] = None
+    total_tokens: Optional[int] = None
+
+
+class TokensBlockV2(BaseModel):
+    translator: Optional[TokenUsageV2] = None
+    judges: Dict[str, TokenUsageV2] = Field(default_factory=dict)
+    total_tokens: Optional[int] = None
+
+
+class RetriesV2(BaseModel):
+    translator_attempts: Optional[int] = None
+    judge_attempts: Dict[str, int] = Field(default_factory=dict)
+
+
+class TelemetryV2(BaseModel):
+    translator_latency_ms: Optional[int] = None
+    judges_latency_ms: Dict[str, int] = Field(default_factory=dict)
+    total_latency_ms: Optional[int] = None
+    tokens: Optional[TokensBlockV2] = None
+    retries: Optional[RetriesV2] = None
+
+
+class ArtifactsV2(BaseModel):
+    request_path: Optional[str] = None
+    translation_raw_path: Optional[str] = None
+    judges_raw_path: Optional[str] = None
+    telemetry_path: Optional[str] = None
+
+
+class Dsm2CliResponseV2(BaseModel):
+    schema_version: Literal["2.0"] = "2.0"
+
+    run: RunMetaV2
+    translation: TranslationResultV2
+    judging: JudgingResultV2
+    summary: SummaryV2
+    telemetry: TelemetryV2
+    artifacts: Optional[ArtifactsV2] = None

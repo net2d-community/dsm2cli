@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from dsm2cli.engine import Dsm2CliEngine
-from dsm2cli.schemas import Dsm2CliRequest, Dsm2CliResponse
+from dsm2cli.schemas import Dsm2CliRequest, Dsm2CliResponse, Dsm2CliResponseV2
 
 # Load .env from repo root BEFORE creating the engine (important for --reload too)
 ROOT = Path(__file__).resolve().parents[2]  # apps/api/main.py -> repo root
@@ -29,7 +29,7 @@ def _cors_origins() -> List[str]:
 
 app = FastAPI(
     title="dsm2cli API",
-    version="0.1.0",
+    version="0.2.0",
     description="Web API wrapper for the dsm2cli core library (DSM -> CLI + multi-judge voting).",
 )
 
@@ -58,8 +58,15 @@ def healthz() -> Dict[str, str]:
 
 
 @app.post("/v1/translate", response_model=Dsm2CliResponse)
-def translate(request: Dsm2CliRequest) -> Dict[str, Any]:
+def translate_v1(request: Dsm2CliRequest) -> Dict[str, Any]:
     assert _engine is not None
     # Pydantic validation happens at request parsing time (Dsm2CliRequest).
     # Returning dict keeps serialization fast; response_model keeps OpenAPI accurate.
     return _engine.run_json(request)
+
+
+@app.post("/v2/translate", response_model=Dsm2CliResponseV2)
+def translate_v2(request: Dsm2CliRequest) -> Dict[str, Any]:
+    assert _engine is not None
+    # Same request contract as v1, but serialized with the v2 response shape.
+    return _engine.run_json_v2(request)

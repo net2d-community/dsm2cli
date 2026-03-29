@@ -1,18 +1,24 @@
 from __future__ import annotations
 
-"""High-level entrypoint for the dsm2cli *core*.
+"""High-level entrypoint for the dsm2cli core.
 
-This module exists to make the library "API ready":
+This module exists to make the library API-ready:
 
 - One clear call-site for clients (scripts, FastAPI, etc.)
 - Responses can be exported as JSON safely via ``model_dump(mode="json")``
+- Multiple response contracts can coexist (v1 and v2)
 """
 
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Union
 
-from .schemas import Dsm2CliRequest, Dsm2CliResponse
-from .service import JudgeProtocol, TranslatorProtocol, run_dsm2cli
+from .schemas import Dsm2CliRequest, Dsm2CliResponse, Dsm2CliResponseV2
+from .service import (
+    JudgeProtocol,
+    TranslatorProtocol,
+    run_dsm2cli,
+    run_dsm2cli_v2,
+)
 from .translator.llm_translator import LLMTranslator
 from .judge.llm_judge import LLMJudge
 
@@ -37,12 +43,14 @@ class Dsm2CliEngine:
         if self.judge is None:
             self.judge = LLMJudge()
 
-    def run(self, request: Union[Dsm2CliRequest, JsonDict]) -> Dsm2CliResponse:
-        """Run translation + judging and return a typed response."""
+    def _validate_request(self, request: Union[Dsm2CliRequest, JsonDict]) -> Dsm2CliRequest:
         if isinstance(request, dict):
-            req = Dsm2CliRequest.model_validate(request)
-        else:
-            req = request
+            return Dsm2CliRequest.model_validate(request)
+        return request
+
+    def run(self, request: Union[Dsm2CliRequest, JsonDict]) -> Dsm2CliResponse:
+        """Run translation + judging and return a typed v1 response."""
+        req = self._validate_request(request)
 
         return run_dsm2cli(
             req,
@@ -52,8 +60,23 @@ class Dsm2CliEngine:
         )
 
     def run_json(self, request: Union[Dsm2CliRequest, JsonDict]) -> JsonDict:
-        """Run and return a JSON-serializable dict (API ready)."""
+        """Run and return a JSON-serializable dict using the v1 contract."""
         resp = self.run(request)
+        return resp.model_dump(mode="json")
+
+    def run_v2(self, request: Union[Dsm2CliRequest, JsonDict]) -> Dsm2CliResponseV2:
+        """Run translation + judging and return a typed v2 response."""
+        req = self._validate_request(request)
+
+        return run_dsm2cli_v2(
+            req,
+            translator=self.translator,
+            judge=self.judge,
+        )
+
+    def run_json_v2(self, request: Union[Dsm2CliRequest, JsonDict]) -> JsonDict:
+        """Run and return a JSON-serializable dict using the v2 contract."""
+        resp = self.run_v2(request)
         return resp.model_dump(mode="json")
 
 
@@ -68,10 +91,20 @@ def _engine() -> Dsm2CliEngine:
 
 
 def run(request: Union[Dsm2CliRequest, JsonDict]) -> Dsm2CliResponse:
-    """Convenience: run with a default engine."""
+    """Convenience: run with a default engine using the v1 contract."""
     return _engine().run(request)
 
 
 def run_json(request: Union[Dsm2CliRequest, JsonDict]) -> JsonDict:
-    """Convenience: run with a default engine and return JSON-ready dict."""
+    """Convenience: run with a default engine and return v1 JSON."""
     return _engine().run_json(request)
+
+
+def run_v2(request: Union[Dsm2CliRequest, JsonDict]) -> Dsm2CliResponseV2:
+    """Convenience: run with a default engine using the v2 contract."""
+    return _engine().run_v2(request)
+
+
+def run_json_v2(request: Union[Dsm2CliRequest, JsonDict]) -> JsonDict:
+    """Convenience: run with a default engine and return v2 JSON."""
+    return _engine().run_json_v2(request)
