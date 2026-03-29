@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from ..schemas import TranslationResult, ModelSpec, DeviceSpec
+from ..schemas import TranslationResult, ModelSpec, DeviceSpec, ErrorInfo
 
 
 class StubTranslator:
@@ -27,7 +27,18 @@ class StubTranslator:
 
         # If mandatory-ish fields missing, fail hard (simulate "unsupported")
         if not name:
-            return TranslationResult(status="unsupported", cli=[])
+            return TranslationResult(
+                status="unsupported",
+                cli=[],
+                error=ErrorInfo(
+                    type="contract",
+                    message="Stub translator cannot translate input because interface.name is missing.",
+                    where="translator",
+                    provider=model_spec.provider,
+                    model=model_spec.model,
+                    details={"pipeline_error_type": "invalid_output"},
+                ),
+            )
 
         cli: list[str] = []
 
@@ -66,7 +77,18 @@ class StubTranslator:
                     cli.append(f" switchport trunk allowed vlan {vids}")
         else:
             # Unknown mode
-            return TranslationResult(status="unsupported", cli=[])
+            return TranslationResult(
+                status="unsupported",
+                cli=[],
+                error=ErrorInfo(
+                    type="contract",
+                    message=f"Stub translator cannot translate unsupported interface mode: {mode!r}.",
+                    where="translator",
+                    provider=model_spec.provider,
+                    model=model_spec.model,
+                    details={"pipeline_error_type": "invalid_output"},
+                ),
+            )
 
         if enabled is True:
             cli.append(" no shutdown")

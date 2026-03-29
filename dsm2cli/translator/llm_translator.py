@@ -91,6 +91,25 @@ class LLMTranslator:
             # Validate and normalize according to our schema
             result = TranslationResult.model_validate(data)
 
+            # If translation failed but no structured error was provided,
+            # synthesize one so downstream layers can classify pipeline_error_type.
+            if result.status != "ok" and result.error is None:
+                return (
+                    TranslationResult(
+                        status="unsupported",
+                        cli=[],
+                        error=ErrorInfo(
+                            type="contract",
+                            message="Translator returned unsupported/failure without structured error information.",
+                            where="translator",
+                            provider=model_spec.provider,
+                            model=model_spec.model,
+                            details={"pipeline_error_type": "invalid_output"},
+                        ),
+                    ),
+                    usage,
+                )
+
             # Normalize CLI formatting (strip + remove empty lines)
             if result.status == "ok":
                 result.cli = _normalize_cli_lines(result.cli)
@@ -107,6 +126,7 @@ class LLMTranslator:
                             where="translator",
                             provider=model_spec.provider,
                             model=model_spec.model,
+                            details={"pipeline_error_type": "empty_response"},
                         ),
                     ),
                     usage,
@@ -151,25 +171,42 @@ class LLMTranslator:
 
 
 def _to_error_info(e: Exception, *, where: str, model_spec: ModelSpec) -> ErrorInfo:
+    msg = str(e)
+    msg_l = msg.lower()
+
     if isinstance(e, LLMTransportError):
         t = "transport"
+        pipeline_error_type = "timeout" if "timeout" in msg_l else "provider_error"
     elif isinstance(e, LLMResponseError):
         t = "response_error"
+        if "empty model response content" in msg_l or "content is null" in msg_l:
+            pipeline_error_type = "empty_response"
+        elif "unexpected response structure" in msg_l:
+            pipeline_error_type = "invalid_output"
+        else:
+            pipeline_error_type = "provider_error"
     elif isinstance(e, LLMJsonParseError):
         t = "json_parse"
+        pipeline_error_type = "parsing_failure"
     elif isinstance(e, ValidationError):
         t = "schema_validation"
+        pipeline_error_type = "parsing_failure"
     elif isinstance(e, LLMError):
         # includes "provider not configured"
         t = "provider_not_configured"
+        pipeline_error_type = "provider_error"
     else:
         t = "unknown"
+        pipeline_error_type = "provider_error"
 
     return ErrorInfo(
         type=t,  # type: ignore[arg-type]
-        message=str(e),
+        message=msg,
         where=where,
         provider=model_spec.provider,
         model=model_spec.model,
-        details={"exception": type(e).__name__},
+        details={
+            "exception": type(e).__name__,
+            "pipeline_error_type": pipeline_error_type,
+        },
     )

@@ -186,19 +186,27 @@ def _map_pipeline_error_type(err: Optional[ErrorInfo]) -> Optional[str]:
     if err is None:
         return None
 
+    if err.details:
+        hinted = err.details.get("pipeline_error_type")
+        if hinted in {"timeout", "provider_error", "invalid_output", "parsing_failure", "empty_response"}:
+            return hinted
+
     t = err.type
     msg = (err.message or "").lower()
 
-    if t == "transport" and "timeout" in msg:
+    if "timeout" in msg:
         return "timeout"
+    if "empty" in msg or "blank" in msg or "null content" in msg:
+        return "empty_response"
     if t == "transport":
         return "provider_error"
     if t in {"provider_not_configured", "response_error", "unknown"}:
+        if "unexpected response structure" in msg:
+            return "invalid_output"
         return "provider_error"
     if t in {"json_parse", "schema_validation", "contract"}:
-        # optional refinement for empty output
-        if "empty" in msg or "blank" in msg:
-            return "empty_response"
+        if "unsupported/failure without structured error information" in msg:
+            return "invalid_output"
         return "parsing_failure"
     return "provider_error"
 

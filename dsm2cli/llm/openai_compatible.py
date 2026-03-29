@@ -354,6 +354,8 @@ class OpenAICompatibleClient(LLMClient):
 
         if not isinstance(content, str):
             raise LLMResponseError(f"Expected message.content as string, got: {type(content)}")
+        if content.strip() == "":
+            raise LLMResponseError("Empty model response content.")
 
         data = _parse_json_strict(content)
         usage = _parse_usage(resp)

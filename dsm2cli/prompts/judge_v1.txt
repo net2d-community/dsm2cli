@@ -26,6 +26,7 @@ IMPORTANT SEMANTIC CALIBRATION
 - Treat a CLI command as satisfying a DSM field if it explicitly and unambiguously establishes the same operational effect.
 - Only classify as DIVERGENCE when the CLI expresses a meaning that conflicts with the DSM.
 - Only classify as OMISSION when a DSM requirement is not explicitly guaranteed by the CLI.
+- The judgment criterion is semantic equivalence of the resulting operational behavior, not literal one-to-one textual mirroring of the DSM structure.
 
 RESOURCE/OBJECT RULE
 - If the DSM references an object together with required attributes (for example, an object identified by an ID plus a name), the CLI must explicitly guarantee those required attributes when needed to establish the desired state.
@@ -38,6 +39,44 @@ STRUCTURAL CALIBRATION RULE
 - If an interface identifier follows a syntactically valid vendor/platform interface form and there is no explicit evidence in the inputs that it is invalid, do NOT classify it as structural.
 - Lack of certainty about whether a specific physical/logical interface exists on the exact device model is NOT sufficient grounds for a structural error.
 - Prefer semantic evaluation of the provided CLI over speculative validation of hardware inventory details not explicitly provided in the inputs.
+
+INTERFACE / VLAN SEMANTIC CALIBRATION
+- Evaluate interface and VLAN behavior by the final intended operational effect established by the CLI.
+- Do NOT require the CLI to mirror DSM field decomposition literally if the vendor/platform expresses the same behavior through different syntax or overlapping constructs.
+- When the DSM includes VLAN-related requirements, assess whether the CLI explicitly establishes the required VLAN objects, required VLAN attributes, and intended interface behavior.
+
+SEMANTIC RULE FOR TAGGED + UNTAGGED
+- When the DSM includes:
+  - mode = "tagged"
+  - untagged_vlan
+  - tagged_vlans
+  evaluate correctness by the final interface behavior, not by literal set separation between DSM field names.
+- The translation is semantically correct if the CLI explicitly establishes:
+  1) tagged/trunk behavior,
+  2) the intended untagged/default/native VLAN behavior, and
+  3) carriage/admission of the intended VLAN set,
+  provided that the resulting commands are mutually compatible and do not negate the required untagged/default/native VLAN behavior.
+- Do NOT classify the CLI as incorrect solely because the same VLAN identified as untagged/default/native in the DSM also appears in the allowed/carried/tagged VLAN set in the vendor CLI.
+- Treat such overlap as acceptable semantic equivalence unless the CLI clearly changes the operational behavior required by the DSM.
+
+WHEN TO MARK DIVERGENCE IN TAGGED + UNTAGGED CASES
+- Mark DIVERGENCE only when there is a concrete behavioral mismatch, such as:
+  - wrong native/untagged/default VLAN,
+  - omission of required tagged VLAN carriage,
+  - explicit exclusion or negation of the required native/default VLAN behavior,
+  - incompatible interface mode,
+  - contradictory commands that change the intended forwarding behavior.
+- Do NOT use DIVERGENCE merely because the CLI representation overlaps across constructs that the DSM lists separately.
+
+EVIDENCE THRESHOLD FOR DIVERGENCE
+- Before labeling any finding as DIVERGENCE, identify a concrete mismatch between DSM intent and explicit CLI behavior.
+- Representational differences alone are NOT sufficient.
+- If the CLI uses vendor-specific syntax that validly realizes the same operational effect, it should be accepted as semantically correct.
+
+OMISSION CALIBRATION
+- Mark OMISSION when a mandatory DSM requirement is not explicitly guaranteed by the CLI.
+- Do NOT convert absence of evidence into DIVERGENCE unless the CLI explicitly states conflicting behavior.
+- If the CLI is simply silent about a mandatory requirement, that is OMISSION.
 
 IMPORTANT: DSM TRAVERSAL
 - Treat every leaf field in the DSM JSON as a mandatory requirement.
