@@ -146,6 +146,7 @@ class OpenAICompatibleClient(LLMClient):
       - DeepSeek (default base_url=https://api.deepseek.com/v1)
       - Gemini   (default base_url=https://generativelanguage.googleapis.com/v1beta/openai/)
       - xAI Grok (default base_url=https://api.x.ai/v1)
+      - Claude via an OpenAI-compatible gateway/proxy (requires explicit CLAUDE_BASE_URL)
 
     Uses JSON mode via response_format={"type":"json_object"} when supported.
 
@@ -213,18 +214,28 @@ class OpenAICompatibleClient(LLMClient):
         if xai_key:
             self._providers["xai"] = ProviderConfig(base_url=xai_base, api_key=xai_key)
 
+        # Claude via OpenAI-compatible gateway/proxy
+        # Intentionally requires an explicit base URL because Anthropic's native API
+        # is not OpenAI-compatible at /chat/completions.
+        claude_base = _get_env("CLAUDE_BASE_URL")
+        claude_key = _get_env("CLAUDE_API_KEY")
+        if claude_key and claude_base:
+            self._providers["claude"] = ProviderConfig(base_url=claude_base, api_key=claude_key)
+
         # Provider aliases (for convenience)
         if "xai" in self._providers:
             self._providers["grok"] = self._providers["xai"]
         if "gemini" in self._providers:
             self._providers["google"] = self._providers["gemini"]
+        if "claude" in self._providers:
+            self._providers["anthropic"] = self._providers["claude"]
 
     def _provider_config(self, provider: str) -> ProviderConfig:
         key = (provider or "").strip().lower()
         if key not in self._providers:
             raise LLMError(
                 f"Provider '{provider}' not configured. "
-                f"Set env vars for it (e.g., OPENAI_API_KEY / DEEPSEEK_API_KEY / GEMINI_API_KEY / XAI_API_KEY)."
+                f"Set env vars for it (e.g., OPENAI_API_KEY / DEEPSEEK_API_KEY / GEMINI_API_KEY / XAI_API_KEY / CLAUDE_API_KEY+CLAUDE_BASE_URL)."
             )
         return self._providers[key]
 

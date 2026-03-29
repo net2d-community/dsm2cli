@@ -133,6 +133,7 @@ O artefato foi preparado para uso com provedores compatíveis com o fluxo implem
 - DeepSeek
 - Gemini
 - xAI
+- Claude (via gateway/proxy OpenAI-compatible)
 
 ## Configuração de ambiente
 
@@ -156,6 +157,12 @@ GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 # xAI / Grok (OpenAI-compatible)
 XAI_API_KEY=**************
 XAI_BASE_URL=https://api.x.ai/v1
+
+# Claude via OpenAI-compatible gateway/proxy
+# Observação: informe explicitamente a URL do gateway, pois a API nativa da
+# Anthropic não usa /chat/completions no formato OpenAI-compatible.
+CLAUDE_API_KEY=**************
+CLAUDE_BASE_URL=https://SEU-GATEWAY/v1
 ```
 
 Parâmetros opcionais:

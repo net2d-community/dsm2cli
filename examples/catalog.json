@@ -10,6 +10,7 @@
     "uc3_ipaddr_configuration.json"
   ],
   "llm_profiles": [
+    "claude_sonnet.json",
     "deepseek_chat.json",
     "gemini_25_flash.json",
     "openai_gpt5.json",
