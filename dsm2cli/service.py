@@ -1,3 +1,21 @@
+"""Core orchestration service for the dsm2cli pipeline.
+
+This module coordinates the complete DSM-to-CLI workflow:
+
+1. execute the translator stage;
+2. execute the independent semantic assessment stage;
+3. collect votes, timing, token usage, throughput, and errors;
+4. return a single structured response.
+
+The functions in this module are intentionally framework-agnostic. They are used
+by the Python API, command-line helpers, and Web API layer without depending on
+FastAPI, Docker, or any external execution environment.
+
+This module does not implement formal verification or device execution. Its role
+is to provide an observable translation-and-assessment pipeline with structured
+artifacts for inspection and reproducibility.
+"""
+
 from __future__ import annotations
 
 import time
@@ -25,6 +43,12 @@ class TranslatorProtocol:
     Minimal protocol for Translator implementations.
     """
     def translate(self, device, dsm, model_spec) -> TranslationResult:  # pragma: no cover
+        """Translate a DSM into vendor-specific CLI.
+
+        Concrete implementations may use LLMs, stubs, templates, or any other
+        backend, as long as they return a TranslationResult compatible with the
+        public dsm2cli response contract.
+        """
         raise NotImplementedError
 
 
@@ -33,6 +57,12 @@ class JudgeProtocol:
     Minimal protocol for Judge implementations.
     """
     def evaluate(self, judge_role: str, device, dsm, cli, model_spec) -> Vote:  # pragma: no cover
+        """Evaluate semantic adherence between the DSM and generated CLI.
+
+        Concrete implementations are expected to return a structured Vote. The
+        assessment is semantic and policy-based; it is not formal verification
+        and does not execute commands on real or emulated devices.
+        """
         raise NotImplementedError
 
 
@@ -59,6 +89,19 @@ def _collect_errors(translation: TranslationResult, votes: Optional[List[Vote]] 
 
 
 def _to_token_usage(u) -> Optional[TokenUsage]:
+    """Normalize provider token usage into the public TokenUsage schema.
+
+    Providers may expose token accounting through different concrete classes or
+    compatible objects. This helper accepts any object with the attributes
+    prompt_tokens, completion_tokens, and total_tokens.
+
+    When prompt and completion counts are available, total_tokens is recomputed
+    as prompt + completion to keep the artifact consistent across providers.
+
+    Returns None when usage metadata is absent or cannot be normalized. Token
+    accounting is telemetry only and never affects translation, judging, or
+    verdict aggregation.
+    """
     if u is None:
         return None
     # Accept any object with attributes prompt_tokens/completion_tokens/total_tokens
@@ -79,6 +122,15 @@ def _to_token_usage(u) -> Optional[TokenUsage]:
 
 
 def _effective_total(u: TokenUsage) -> Optional[int]:
+    """Return the best available total token count for one pipeline stage.
+
+    The preferred value is total_tokens when reported directly. If it is missing
+    but prompt and completion counts are available, the total is derived from
+    their sum. If neither strategy is possible, None is returned.
+
+    This conservative behavior allows partially reported provider usage metadata
+    to be represented without inventing unavailable values.
+    """
     if u.total_tokens is not None:
         return u.total_tokens
     if u.prompt_tokens is not None and u.completion_tokens is not None:
@@ -87,6 +139,17 @@ def _effective_total(u: TokenUsage) -> Optional[int]:
 
 
 def _compute_tokens_total(tokens: List[TokenUsage]) -> Optional[TokenUsage]:
+    """Aggregate token usage across translator and judge stages.
+
+    The input list contains normalized TokenUsage objects for the stages that
+    reported usage metadata. Missing fields are ignored independently: prompt,
+    completion, and total counts are summed only when at least one value is
+    available for that field.
+
+    The resulting TokenUsage is used exclusively for cost/telemetry reporting in
+    the response artifact. It does not affect the generated CLI, evaluator votes,
+    final summary, or error handling.
+    """
     if not tokens:
         return None
 
@@ -110,6 +173,12 @@ def _compute_tokens_total(tokens: List[TokenUsage]) -> Optional[TokenUsage]:
 
 
 def _tps(total_tokens: int | None, ms: int | None) -> float | None:
+    """Compute tokens per second from token count and elapsed milliseconds.
+
+    Returns None when either value is unavailable or when the measured duration
+    is zero/non-positive. The metric is derived telemetry and is intentionally
+    provider-agnostic.
+    """
     if total_tokens is None or ms is None:
         return None
     if ms <= 0:

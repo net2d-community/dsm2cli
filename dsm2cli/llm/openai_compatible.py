@@ -1,3 +1,14 @@
+"""OpenAI-compatible LLM client implementation.
+
+This module provides the provider adapter used by translator and judge stages.
+It supports multiple OpenAI-compatible APIs through provider-specific
+environment variables, normalizes JSON responses, extracts token usage metadata,
+and converts transport or response failures into dsm2cli LLM exceptions.
+
+The client is intentionally generic: it does not interpret DSMs, generate
+semantic votes, aggregate results, or apply any network configuration.
+"""
+
 from __future__ import annotations
 
 import json
@@ -62,6 +73,11 @@ def _extract_first_json_object(text: str) -> str | None:
 
 
 def _get_env(name: str, default: Optional[str] = None) -> Optional[str]:
+    """Return the first configured environment variable from a list.
+    
+    This helper supports provider-specific configuration by checking multiple
+    candidate variable names in order. It returns None when no candidate is defined.
+    """
     v = os.getenv(name)
     if v is None or v.strip() == "":
         return default
@@ -133,6 +149,13 @@ def _parse_usage(resp: Dict[str, Any]) -> LLMTokenUsage | None:
 
 @dataclass(frozen=True)
 class ProviderConfig:
+    """Resolved provider configuration for an OpenAI-compatible endpoint.
+    
+    Attributes:
+        api_key: API credential used in the Authorization header.
+        base_url: Provider base URL, usually ending in /v1 or an equivalent
+            OpenAI-compatible endpoint prefix.
+    """
     base_url: str
     api_key: str
 
@@ -161,6 +184,14 @@ class OpenAICompatibleClient(LLMClient):
         timeout_s: float = 120.0,
         user_agent: str = "dsm2cli/0.1",
     ) -> None:
+        """Initialize the OpenAI-compatible client.
+        
+        Args:
+            timeout_s: HTTP timeout in seconds for provider requests.
+            max_retries: Number of retry attempts after the initial request for
+                transport-level failures or retryable provider responses.
+            retry_backoff_s: Base delay between retries.
+        """
         retry_max_attempts = _get_env("DSM2CLI_LLM_RETRY_MAX_ATTEMPTS", "3")
         retry_backoff_s = _get_env("DSM2CLI_LLM_RETRY_BACKOFF_S", "2.0")
 
@@ -220,6 +251,12 @@ class OpenAICompatibleClient(LLMClient):
             self._providers["google"] = self._providers["gemini"]
 
     def _provider_config(self, provider: str) -> ProviderConfig:
+        """Resolve API key and base URL for a provider.
+        
+        The provider name from ModelSpec determines which environment variables are
+        consulted. Missing configuration is reported as a response-level LLM error so
+        callers can surface the failure in structured pipeline artifacts.
+        """
         key = (provider or "").strip().lower()
         if key not in self._providers:
             raise LLMError(
@@ -229,6 +266,11 @@ class OpenAICompatibleClient(LLMClient):
         return self._providers[key]
 
     def _post(self, url: str, headers: Dict[str, str], payload: Dict[str, Any]) -> httpx.Response:
+        """Send one HTTP POST request to the provider endpoint.
+        
+        This method performs a single request without retry orchestration. Retry policy
+        is implemented by _post_with_retry.
+        """
         timeout = httpx.Timeout(
             connect=10.0,
             read=self._timeout_s,
@@ -239,6 +281,12 @@ class OpenAICompatibleClient(LLMClient):
             return client.post(url, headers=headers, json=payload)
 
     def _post_with_retry(self, url: str, headers: Dict[str, str], payload: Dict[str, Any]) -> httpx.Response:
+        """Send a provider request with retry handling.
+        
+        Retries are intended for transient transport errors or temporary provider-side
+        failures. The method does not retry schema, JSON, or semantic validation errors,
+        because those indicate invalid responses rather than temporary availability.
+        """
         last_exc: Exception | None = None
 
         for attempt in range(1, self._retry_max_attempts + 1):
@@ -270,6 +318,18 @@ class OpenAICompatibleClient(LLMClient):
         raise LLMTransportError(f"HTTP request failed after retries: {last_exc}")
 
     def generate_json(self, req: LLMRequest, model_spec: ModelSpec) -> LLMResult:
+        """Generate and parse a JSON object from an OpenAI-compatible provider.
+        
+        The method sends a chat-completions-style request, extracts the model response,
+        parses the first JSON object, and returns both parsed content and token usage
+        metadata when available.
+        
+        Raises:
+            LLMTransportError: For connectivity, timeout, or HTTP transport failures.
+            LLMResponseError: For provider responses that cannot satisfy the expected
+                response shape.
+            LLMJsonParseError: For responses that do not contain valid JSON.
+        """
         provider = (model_spec.provider or "").strip().lower()
         cfg = self._provider_config(provider)
 

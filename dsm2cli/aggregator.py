@@ -1,3 +1,11 @@
+"""Vote aggregation helpers for dsm2cli semantic assessment.
+
+This module summarizes individual evaluator votes into response-level counts and
+percentages. It deliberately does not decide majority policy by itself; majority
+metadata is exposed separately in JudgePolicy so that the response remains
+explicit and reproducible.
+"""
+
 from __future__ import annotations
 
 from typing import Dict, List
@@ -6,6 +14,11 @@ from .schemas import IncorrectType, IncorrectTypeSummary, Summary, Vote, CountPc
 
 
 def _pct(part: int, total: int) -> float:
+    """Return a rounded percentage for count summaries.
+
+    The helper is defensive for empty vote sets and returns 0.0 when the
+    denominator is zero or negative.
+    """
     if total <= 0:
         return 0.0
     return round((part / total) * 100.0, 4)

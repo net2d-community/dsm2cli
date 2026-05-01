@@ -1,3 +1,10 @@
+"""Base types and exceptions for dsm2cli LLM clients.
+
+This module defines the minimal provider-independent contract used by the
+translator and judge stages. Concrete clients may talk to different providers,
+but they must expose the same request, result, token usage, and error semantics.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -58,4 +65,10 @@ class LLMClient(Protocol):
     """
 
     def generate_json(self, req: LLMRequest, model_spec: ModelSpec) -> LLMResult:
+        """Generate a JSON response for a model request.
+        
+        Concrete clients must return an LLMResult with parsed JSON content and optional
+        token usage metadata. Implementations should raise LLMError subclasses for
+        transport, response-shape, or parsing failures.
+        """
         ...

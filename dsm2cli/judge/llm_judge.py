@@ -1,3 +1,13 @@
+"""LLM-backed independent semantic assessment stage.
+
+This module renders judge prompts containing the DSM, device metadata, and
+generated CLI, sends them to OpenAI-compatible LLM providers, and validates the
+returned structured Vote objects.
+
+The judge evaluates semantic adherence under the configured policy. It does not
+execute commands, perform formal verification, or modify the generated CLI.
+"""
+
 from __future__ import annotations
 
 import os
@@ -14,16 +24,19 @@ from ..schemas import DeviceSpec, ErrorInfo, Finding, IncorrectType, ModelSpec, 
 
 
 def _json_pretty(obj: Any) -> str:
+    """Serialize judge prompt inputs as stable, human-readable JSON."""
     return json.dumps(obj, indent=2, sort_keys=True, ensure_ascii=False)
 
 
 def _load_prompt_text(prompt_name: str) -> str:
+    """Load a versioned judge prompt from the package prompts directory."""
     prompts_dir = Path(__file__).resolve().parent.parent / "prompts"
     path = prompts_dir / prompt_name
     return path.read_text(encoding="utf-8")
 
 
 def _number_cli(cli: List[str]) -> str:
+    """Render CLI lines with stable line numbers for evidence references."""
     lines = []
     for i, line in enumerate(cli, start=1):
         lines.append(f"{i}: {line}")
@@ -38,6 +51,12 @@ def _render_template(
     dsm: Dict[str, Any],
     cli: List[str],
 ) -> str:
+    """Render the judge prompt with DSM, device metadata, and numbered CLI.
+    
+    The judge receives both the intended state and the generated commands so it can
+    assess semantic adherence. Rendering is deterministic and does not change the DSM
+    or CLI.
+    """
     rendered = template
     rendered = rendered.replace("{{JUDGE_ROLE}}", judge_role)
     rendered = rendered.replace("{{DEVICE_SPEC}}", _json_pretty(device_spec.model_dump()))
@@ -64,6 +83,15 @@ class LLMJudge:
         system_prompt: str = "You are DSM2CLI-JUDGE.",
         max_tokens: Optional[int] = None,
     ) -> None:
+        """Initialize the judge with an LLM client and prompt configuration.
+        
+        Args:
+            llm_client: Optional injected client, useful for tests or alternative
+                OpenAI-compatible implementations.
+            prompt_filename: Prompt file loaded from dsm2cli/prompts/.
+            system_prompt: System message sent to the provider.
+            max_tokens: Optional generation limit forwarded to the provider.
+        """
         self._llm = llm_client or OpenAICompatibleClient()
         self._template = _load_prompt_text(prompt_filename)
         self._system = system_prompt
@@ -162,10 +190,20 @@ class LLMJudge:
         cli: List[str],
         model_spec: ModelSpec,
     ) -> Vote:
+        """Evaluate generated CLI without exposing provider token usage.
+        
+        This compatibility wrapper is used by pipeline components that only need a Vote
+        object. Telemetry-aware callers should prefer evaluate_with_usage.
+        """
         vote, _usage = self.evaluate_with_usage(judge_role, device, dsm, cli, model_spec)
         return vote
 
     def _structural_failure(self, judge_role: str, details: str, *, error: Optional[ErrorInfo] = None) -> Vote:
+        """Build a structured incorrect vote for judge-side failures.
+        
+        This keeps malformed provider output, transport errors, and schema violations
+        visible in the same artifact model used for normal votes.
+        """
         return Vote(
             judge_role=judge_role,
             verdict="incorrect",
@@ -182,6 +220,7 @@ class LLMJudge:
 
 
 def _to_error_info(e: Exception, *, where: str, model_spec: ModelSpec) -> ErrorInfo:
+    """Convert judge exceptions into the public ErrorInfo schema."""
     if isinstance(e, LLMTransportError):
         t = "transport"
     elif isinstance(e, LLMResponseError):
