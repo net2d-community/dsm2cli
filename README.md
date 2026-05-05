@@ -472,6 +472,25 @@ Ao final das execuções, os containers podem ser encerrados com:
 docker compose down
 ```
 
+# Documentação interna para desenvolvedores e revisores
+
+Além das instruções de execução do artefato, o repositório inclui documentação
+interna para facilitar manutenção, inspeção e reutilização por outros
+pesquisadores:
+
+- `scripts/README.md`: descreve os scripts auxiliares, suas entradas, saídas e
+  exemplos típicos de uso.
+- `tests/README.md`: descreve a suíte de testes automatizados, seu escopo e o
+  comando de execução.
+- Os módulos principais em `dsm2cli/` incluem docstrings que documentam as
+  responsabilidades centrais do pipeline, incluindo tradução, avaliação semântica
+  independente, agregação, contabilização de tokens, telemetria e integração com
+  providers OpenAI-compatible.
+
+O artefato é projetado como um pipeline observável de tradução e avaliação
+semântica. A etapa de avaliação semântica apoia inspeção estruturada e comparação
+entre execuções, mas não constitui verificação formal nem validação de produção.
+
 # LICENSE
 
 Este projeto está licenciado sob a **Apache License 2.0**. Consulte o arquivo `LICENSE` para mais detalhes.

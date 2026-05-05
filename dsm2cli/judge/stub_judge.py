@@ -1,3 +1,10 @@
+"""Deterministic judge implementation for offline tests and demos.
+
+The stub judge evaluates simple contract-level expectations without calling
+external LLM providers. It is intended for tests, examples, and demonstration
+flows where semantic assessment behavior must remain predictable.
+"""
+
 from __future__ import annotations
 
 from typing import Any, Dict, List, Tuple
@@ -38,6 +45,12 @@ class StubJudge:
         cli: List[str],
         model_spec: ModelSpec,
     ) -> Vote:
+        """Return a deterministic vote for contract validation.
+        
+        The stub is not a substitute for independent semantic assessment by LLM
+        evaluators. It exists to exercise the response structure and aggregation flow in
+        offline or test scenarios.
+        """
         cli_joined = "\n".join(cli)
 
         # Structural sentinel (for testing)

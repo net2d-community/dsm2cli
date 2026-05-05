@@ -1,3 +1,11 @@
+"""Python-facing engine facade for the dsm2cli pipeline.
+
+This module exposes a small object-oriented wrapper around the core service so
+the pipeline can be executed from Python code without depending on the Web API.
+It keeps construction of default translator and judge implementations in one
+place while preserving the same public request/response schemas.
+"""
+
 from __future__ import annotations
 
 """High-level entrypoint for the dsm2cli *core*.
@@ -32,6 +40,12 @@ class Dsm2CliEngine:
     include_policy: bool = True
 
     def __post_init__(self) -> None:
+        """Initialize default translator and judge implementations when omitted.
+        
+        Callers may inject custom translator or judge objects for tests, experiments, or
+        alternative backends. When none are provided, the standard LLM-backed pipeline
+        components are used.
+        """
         if self.translator is None:
             self.translator = LLMTranslator()
         if self.judge is None:
@@ -61,6 +75,11 @@ _DEFAULT_ENGINE: Optional[Dsm2CliEngine] = None
 
 
 def _engine() -> Dsm2CliEngine:
+    """Return a module-level default engine instance.
+    
+    The helper supports the convenience module functions while keeping the actual
+    pipeline execution inside Dsm2CliEngine.
+    """
     global _DEFAULT_ENGINE
     if _DEFAULT_ENGINE is None:
         _DEFAULT_ENGINE = Dsm2CliEngine()
